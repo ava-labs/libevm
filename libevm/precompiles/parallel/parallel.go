@@ -39,7 +39,7 @@ import (
 type handler interface {
 	beforeBlock(libevm.StateReader, *types.Block)
 	schedule(IndexedTx) (Schedule, bool)
-	beforeWork(jobs []*job)
+	beforeWork(byPriority []*job)
 	prefetch(libevm.StateReader, *prefetch)
 	nullResult(*job)
 	process(vm.StateDB, *process)
@@ -218,7 +218,7 @@ func (p *Processor) StartBlock(sdb *state.StateDB, rules params.Rules, b *types.
 				tx:      tx,
 				handler: h,
 			}
-			if !schedules[i].ok {
+			if schedules[i] == nil {
 				h.nullResult(j)
 				continue
 			}
@@ -229,7 +229,7 @@ func (p *Processor) StartBlock(sdb *state.StateDB, rules params.Rules, b *types.
 	}
 	// Jobs were appended in transaction order. A stable sort breaks ties
 	// in priority by transaction order.
-	byPriority := func(a, b *job) int { return cmp.Compare(a.priority, b.priority) }
+	byPriority := func(a, b *job) int { return -cmp.Compare(a.priority, b.priority) }
 	slices.SortStableFunc(jobs, byPriority)
 
 	for i, hj := range perHandler {
@@ -271,19 +271,22 @@ func (p *Processor) FinishBlock(sdb vm.StateDB, b *types.Block, rs types.Receipt
 	}
 }
 
-func (p *Processor) schedule(tx IndexedTx, rules params.Rules) (_ []scheduled, retErr error) {
+// schedule returns a pointer to the [Schedule] returned by every
+// [handler.schedule] that returns true for the tx, and a nil pointer for those
+// that return false.
+func (p *Processor) schedule(tx IndexedTx, rules params.Rules) (_ []*Schedule, retErr error) {
 	// An explicit 0 is necessary to avoid [Processor.PreprocessingGasCharge]
 	// returning [ErrTxUnknown].
 	p.txGas[tx.Hash()] = 0
 
-	schedules := make([]scheduled, len(p.handlers))
+	schedules := make([]*Schedule, len(p.handlers))
 	var totalCost uint64
 	for i, h := range p.handlers {
 		s, ok := h.schedule(tx)
 		if !ok {
 			continue
 		}
-		schedules[i] = scheduled{Schedule: s, ok: true}
+		schedules[i] = &s
 		// It's safe to cap total cost at [math.MaxUint64] because intrinsic gas
 		// is always non-zero and the tx would therefore OOG. Not that we could
 		// reasonably expect such high gas consumption though ¯\_(ツ)_/¯
