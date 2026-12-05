@@ -127,7 +127,8 @@ jobs:
       - name: Install solc
         uses: arr4n/setup-solc@f32974c0d178d532a0c79f54e96b2683a4de962a # v0.3.0
         with:
-          version: 0.8.28
+          version: 0.8.39
+          versions: '0.8.28,0.8.39'
 
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Set up Go
