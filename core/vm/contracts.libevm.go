@@ -269,7 +269,7 @@ type PrecompileEnvironment interface {
 	UseGas(uint64) (hasEnoughGas bool)
 	Value() *uint256.Int
 
-	BlockHeader() (types.Header, error)
+	BlockHeader() *types.Header
 	BlockNumber() *big.Int
 	BlockTime() uint64
 
@@ -279,6 +279,9 @@ type PrecompileEnvironment interface {
 	// Call is equivalent to [EVM.Call] except that the `caller` argument is
 	// removed and automatically determined according to the type of call that
 	// invoked the precompile.
+	//
+	// Standard gas rules are enforced as per EIPs currently in force, and the
+	// [CALL] op code's constant and dynamic gas in the current [JumpTable].
 	//
 	// WARNING: using this method makes the precompile susceptible to reentrancy
 	// attacks as with a regular contract. The Checks-Effects-Interactions
@@ -314,11 +317,9 @@ func (args *evmCallArgs) env() *environment {
 	}
 
 	return &environment{
-		evm:       args.evm,
-		self:      contract,
-		callType:  args.callType,
-		rawCaller: args.caller.Address(),
-		rawSelf:   args.addr,
+		evm:      args.evm,
+		self:     contract,
+		callType: args.callType,
 	}
 }
 
