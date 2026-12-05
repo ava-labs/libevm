@@ -42,7 +42,7 @@ import (
 
 // Note that the .abi and .bin files are .gitignored as only the generated Go
 // files are necessary.
-//go:generate solc -o ./ --overwrite --abi --bin IPrecompile.sol TestSuite.sol
+//go:generate solc-v0.8.28 -o ./ --overwrite --abi --bin IPrecompile.sol TestSuite.sol
 //go:generate go run ../ -in IPrecompile.abi -out ./generated.go -package testprecompile
 //go:generate go run ../../../cmd/abigen --abi TestSuite.abi --bin TestSuite.bin --pkg testprecompile --out ./suite.abigen_test.go --type TestSuite
 
