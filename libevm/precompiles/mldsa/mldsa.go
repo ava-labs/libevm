@@ -84,3 +84,10 @@ func (precompile) MLDSA87(env vm.PrecompileEnvironment, pub common.Address, sig,
 func (precompile) MLDSA870(env vm.PrecompileEnvironment, pub, sig, msg []byte, context string) (result, error) {
 	return verify(env, mldsa.MLDSA87(), pub, sig, msg, context)
 }
+
+func (precompile) IsValidSignature(env vm.PrecompileEnvironment, hash [32]uint8, data []byte) ([4]uint8, error) {
+	if err := verifyERC1271(env, hash, data); err != nil {
+		return [4]uint8{}, err
+	}
+	return erc1271MagicBytes, nil
+}

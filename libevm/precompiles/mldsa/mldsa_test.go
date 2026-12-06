@@ -30,6 +30,7 @@ import (
 	"github.com/ava-labs/libevm/accounts/abi"
 	"github.com/ava-labs/libevm/common"
 	"github.com/ava-labs/libevm/core/vm"
+	"github.com/ava-labs/libevm/crypto"
 	"github.com/ava-labs/libevm/libevm"
 	"github.com/ava-labs/libevm/libevm/ethtest"
 	"github.com/ava-labs/libevm/libevm/hookstest"
@@ -114,9 +115,9 @@ func rapidProp(t testing.TB) func(*rapid.T) {
 		})
 	}
 
-	eoa := common.Address{'e', 'o', 'a'}
+	eoa := vm.AccountRef{'e', 'o', 'a'}
 	sdb, evm := ethtest.NewZeroEVM(t)
-	sdb.SetBalance(eoa, new(uint256.Int).SetAllOne())
+	sdb.SetBalance(eoa.Address(), new(uint256.Int).SetAllOne())
 
 	return func(t *rapid.T) {
 		snap := sdb.Snapshot()
@@ -133,11 +134,16 @@ func rapidProp(t testing.TB) func(*rapid.T) {
 		require.NoErrorf(t, err, "mldsa.NewPrivateKey(%s, %#x)", params.String(), seed)
 		pub := sk.PublicKey().Bytes()
 
-		msg := genMsg.Draw(t, "message")
 		opts := genOpts.Draw(t, "SignerOpts")
 		var context string
 		if opts != nil {
 			context = opts.Context
+		}
+
+		msg := genMsg.Draw(t, "message")
+		hashed := rapid.Bool().Draw(t, "hash message")
+		if hashed {
+			msg = crypto.Keccak256(msg)
 		}
 
 		sig, err := sk.SignDeterministic(msg, opts)
@@ -146,7 +152,7 @@ func rapidProp(t testing.TB) func(*rapid.T) {
 		stored := rapid.Bool().Draw(t, "store public key")
 		if stored {
 			for _, want := range []testerr.Want{nil, testerr.Equals(vm.ErrContractAddressCollision)} {
-				_, _, err := evm.Call(vm.AccountRef(eoa), precompile, calldata(t, StorePublicKey, pub), 1e6, uint256.NewInt(0))
+				_, _, err := evm.Call(eoa, precompile, calldata(t, StorePublicKey, pub), 1e6, uint256.NewInt(0))
 				if diff := testerr.Diff(err, want); diff != "" {
 					t.Fatalf("%T.Call(_, precompile, StorePublicKey(), ...) %s", evm, diff)
 				}
@@ -235,7 +241,7 @@ func rapidProp(t testing.TB) func(*rapid.T) {
 		if wantErr != nil {
 			want = nil
 		}
-		got, _, err := evm.StaticCall(vm.AccountRef(eoa), precompile, input, 1e6)
+		got, _, err := evm.StaticCall(eoa, precompile, input, 1e6)
 		if diff := testerr.Diff(err, wantErr); diff != "" {
 			t.Fatal(diff)
 		}
@@ -245,6 +251,21 @@ func rapidProp(t testing.TB) func(*rapid.T) {
 		if err != nil {
 			// Avoid unreported coverage
 			_ = err.Error()
+		}
+
+		if !hashed || wantErr != nil {
+			return
+		}
+
+		data, err := BuildERC1271(sk.PublicKey(), sig, context, stored)
+		require.NoError(t, err, "BuildERC1271(...)")
+		input = calldata(t, "isValidSignature", common.BytesToHash(msg), data)
+
+		want = make([]byte, 32)
+		copy(want[:4], crypto.Keccak256([]byte("isValidSignature(bytes32,bytes)")))
+
+		if got, _, err := evm.StaticCall(eoa, precompile, input, 1e6); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("got (%#x, %v); want (%#x, nil)", got, err, want)
 		}
 	}
 }

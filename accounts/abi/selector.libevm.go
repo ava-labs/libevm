@@ -35,6 +35,10 @@ func (s Selector) String() string {
 	return fmt.Sprintf("%#x", b)
 }
 
+func (s Selector) Bytes() []byte {
+	return binary.BigEndian.AppendUint32(nil, uint32(s))
+}
+
 // ExtractSelector returns the first 4 bytes of the slice as a Selector. It
 // assumes that its input is of sufficient length.
 func ExtractSelector(data []byte) Selector {
