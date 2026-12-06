@@ -17,6 +17,7 @@
 package vm
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 
@@ -36,18 +37,29 @@ type environment struct {
 	evm      *EVM
 	self     *Contract
 	callType CallType
+
+	view, pure bool
+}
+
+func (e *environment) copy() *environment {
+	return &environment{
+		evm:      e.evm,
+		self:     e.self,
+		callType: e.callType,
+		view:     e.view,
+		pure:     e.pure,
+	}
 }
 
 func (e *environment) Gas() uint64            { return e.self.Gas }
 func (e *environment) UseGas(gas uint64) bool { return e.self.UseGas(gas) }
 func (e *environment) Value() *uint256.Int    { return new(uint256.Int).Set(e.self.Value()) }
 
-func (e *environment) ChainConfig() *params.ChainConfig  { return e.evm.chainConfig }
-func (e *environment) Rules() params.Rules               { return e.evm.chainRules }
-func (e *environment) ReadOnlyState() libevm.StateReader { return e.evm.StateDB }
-func (e *environment) IncomingCallType() CallType        { return e.callType }
-func (e *environment) BlockNumber() *big.Int             { return new(big.Int).Set(e.evm.Context.BlockNumber) }
-func (e *environment) BlockTime() uint64                 { return e.evm.Context.Time }
+func (e *environment) ChainConfig() *params.ChainConfig { return e.evm.chainConfig }
+func (e *environment) Rules() params.Rules              { return e.evm.chainRules }
+func (e *environment) IncomingCallType() CallType       { return e.callType }
+func (e *environment) BlockNumber() *big.Int            { return new(big.Int).Set(e.evm.Context.BlockNumber) }
+func (e *environment) BlockTime() uint64                { return e.evm.Context.Time }
 
 func (e *environment) InvalidateExecution(err error) { e.evm.InvalidateExecution(err) }
 
@@ -60,8 +72,42 @@ func (e *environment) refundGas(add uint64) error {
 	return nil
 }
 
-func (e *environment) ReadOnly() bool {
-	return e.evm.interpreter.readOnly
+func (e *environment) AsReadOnly() PrecompileEnvironment {
+	cp := e.copy()
+	cp.view = true
+	return cp
+}
+
+func (e *environment) AsPure() PrecompileEnvironment {
+	cp := e.copy()
+	cp.pure = true
+	return cp
+}
+
+func (e *environment) StateMutability() StateMutability {
+	switch {
+	// cases MUST be ordered from most to least restrictive
+	case e.pure:
+		return Pure
+	case e.view || e.evm.interpreter.readOnly:
+		return ReadOnlyState
+	default:
+		return MutableState
+	}
+}
+
+func (e *environment) ReadOnlyState() (libevm.StateReader, bool) {
+	if e.pure {
+		return nil, false
+	}
+	return e.evm.StateDB, true
+}
+
+func (e *environment) StateDB() (StateDB, error) {
+	if e.StateMutability() != MutableState {
+		return nil, ErrWriteProtection
+	}
+	return e.evm.StateDB, nil
 }
 
 func (e *environment) Addresses() *libevm.AddressContext {
@@ -74,13 +120,6 @@ func (e *environment) Addresses() *libevm.AddressContext {
 	}
 }
 
-func (e *environment) StateDB() StateDB {
-	if e.ReadOnly() {
-		return nil
-	}
-	return e.evm.StateDB
-}
-
 func (e *environment) BlockHeader() *types.Header {
 	return e.evm.Context.Header
 }
@@ -89,13 +128,32 @@ func (e *environment) Call(addr common.Address, input []byte, gas uint64, value 
 	return e.callContract(Call, addr, input, gas, value, opts...)
 }
 
+var (
+	errPureFunctionMakeCall          = errors.New("contract call from pure function")
+	errViewFunctionMakeNonStaticCall = errors.New("non-static contract call from view function")
+)
+
 func (e *environment) callContract(typ CallType, addr common.Address, input []byte, gas uint64, value *uint256.Int, opts ...CallOption) ([]byte, error) {
+	switch {
+	case e.pure:
+		return nil, errPureFunctionMakeCall
+	case e.view && typ != StaticCall:
+		// We condition this on [environment.view] instead of
+		// [environment.StateMutability] being [ReadOnlyState] because the
+		// latter would be too restrictive. The `view` and `pure` flags are
+		// analogous to the equivalent Solidity concepts, while
+		// [StateMutability] also considers [EVMInterpreter.readOnly], which
+		// [opCall] allows when there is zero value transfer. The same rationale
+		// holds for the custom error instead of [ErrWriteProtection].
+		return nil, errViewFunctionMakeNonStaticCall
+	}
+
 	if value == nil {
 		// STATIC- and DELEGATECALL pass nil values, which we would otherwise
 		// have to check repeatedly.
 		value = uint256.NewInt(0)
 	}
-	if e.ReadOnly() && !value.IsZero() {
+	if e.StateMutability() != MutableState && !value.IsZero() {
 		return nil, ErrWriteProtection
 	}
 

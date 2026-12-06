@@ -124,6 +124,11 @@ jobs:
       EXCLUDE_REGEX: "ava-labs/libevm/(accounts/usbwallet/trezor)$"
     runs-on: ubuntu-latest
     steps:
+      - name: Install solc
+        uses: arr4n/setup-solc@f32974c0d178d532a0c79f54e96b2683a4de962a # v0.3.0
+        with:
+          version: 0.8.28
+
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
