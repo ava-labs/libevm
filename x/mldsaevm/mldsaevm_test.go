@@ -17,6 +17,7 @@
 package mldsaevm_test
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -28,11 +29,10 @@ import (
 	. "github.com/ava-labs/libevm/x/mldsaevm"
 )
 
-func TestVariantConstants(t *testing.T) {
+func TestVariants(t *testing.T) {
 	for _, v := range Variants() {
 		p := v.Parameters()
-		require.Equalf(t, p.PublicKeySize(), v.PublicKeySize(), "%s public-key size", v)
-		require.Equalf(t, p.SignatureSize(), v.SignatureSize(), "%s signature size", v)
+		require.Equalf(t, fmt.Sprintf("ML-DSA-%d", v), p.String(), "%T(%d).Parameters().String()", v, v)
 		got, ok := VariantOf(p)
 		require.Truef(t, ok, "VariantOf(%s)", p)
 		require.Equal(t, v, got, "VariantOf(%s)", p)
@@ -54,8 +54,8 @@ func TestPrecompile(t *testing.T) {
 
 		offsets := struct{ pub, sig, c, context, msg int }{
 			pub: 1,
-			sig: 1 + s.V.PublicKeySize(),
-			c:   1 + s.V.PublicKeySize() + s.V.SignatureSize(),
+			sig: 1 + s.V.Parameters().PublicKeySize(),
+			c:   1 + s.V.Parameters().PublicKeySize() + s.V.Parameters().SignatureSize(),
 		}
 		offsets.context = offsets.c + 1
 		offsets.msg = offsets.context + len(s.Context)

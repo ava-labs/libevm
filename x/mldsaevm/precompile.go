@@ -68,13 +68,13 @@ func Verify(input []byte) bool {
 	if len(input) == 0 {
 		return false
 	}
-	cfg, ok := configs[Variant(input[0])]
+	params, ok := parameters[Variant(input[0])]
 	if !ok {
 		return false
 	}
 	input = input[1:]
 
-	p, s := cfg.publicKeySize, cfg.signatureSize
+	p, s := params.PublicKeySize(), params.SignatureSize()
 	if len(input) < p+s+1 {
 		return false
 	}
@@ -87,7 +87,7 @@ func Verify(input []byte) bool {
 	}
 	context, msg := input[:c], input[c:]
 
-	pk, err := mldsa.NewPublicKey(cfg.params, pub)
+	pk, err := mldsa.NewPublicKey(params, pub)
 	if err != nil {
 		return false
 	}
@@ -123,7 +123,7 @@ func SignatureWithContext(v Variant, sig []byte, context string) ([]byte, error)
 	if !v.IsValid() {
 		return nil, fmt.Errorf("invalid %T %d", v, v)
 	}
-	if n := v.SignatureSize(); len(sig) != n {
+	if n := v.Parameters().SignatureSize(); len(sig) != n {
 		return nil, fmt.Errorf("%s signature of length %d; MUST be %d", v, len(sig), n)
 	}
 	if n := len(context); n > MaxContextLength {
