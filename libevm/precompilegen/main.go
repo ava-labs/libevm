@@ -24,7 +24,9 @@ import (
 	"fmt"
 	"go/format"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"text/template"
@@ -96,6 +98,29 @@ func (c *config) generate(abiJSON io.Reader, out io.WriteCloser) error {
 	}
 
 	var buf bytes.Buffer
+	renamed := maps.Clone(parsed.Methods)
+	for _, name := range slices.Sorted(maps.Keys(parsed.Methods)) {
+		f := name[0]
+		if 'A' <= f && f <= 'Z' {
+			continue
+		}
+
+		buf.Reset()
+		buf.WriteByte(f + 'A' - 'a')
+		buf.WriteString(name[1:])
+		newName := abi.ResolveNameConflict(buf.String(), func(s string) bool {
+			_, ok := renamed[s]
+			return ok
+		})
+
+		m := renamed[name]
+		delete(renamed, name)
+		m.Name = newName
+		renamed[newName] = m
+	}
+	parsed.Methods = renamed
+
+	buf.Reset()
 	data := struct {
 		ABI     abi.ABI
 		JSON    string
