@@ -68,6 +68,21 @@ type Contract interface {
 	View(vm.PrecompileEnvironment) (bool, bool, error)
 }
 
+// Function selectors for the non-fallback methods of [Contract].
+const (
+	EchoSelector               abi.Selector = 0x34d6d9be
+	Echo0Selector              abi.Selector = 0xdb84d7c0
+	ExtractSelector            abi.Selector = 0xad8108a4
+	HashPackedSelector         abi.Selector = 0xd7cc1f37
+	NeitherViewNorPureSelector abi.Selector = 0xa7263000
+	NonPayableSelector         abi.Selector = 0x6fb1b0e9
+	PayableSelector            abi.Selector = 0x1b7fb4b0
+	PureSelector               abi.Selector = 0xf5ad2fb8
+	RevertWithSelector         abi.Selector = 0xa93cbd97
+	SelfSelector               abi.Selector = 0xc62c692f
+	ViewSelector               abi.Selector = 0x1686f265
+)
+
 type methodDispatcher = func(Contract, vm.PrecompileEnvironment, []byte) ([]byte, error)
 
 var (
