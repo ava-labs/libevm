@@ -14,9 +14,6 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-// Package erc1271 provides an ERC-1271 contract, written in SpecOps, that
-// verifies ML-DSA signatures with the [mldsaevm.Precompile] and couples a single
-// public key to an address by storing the key in the contract's own code.
 package erc1271
 
 import (
