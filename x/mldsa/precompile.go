@@ -101,7 +101,7 @@ func PrecompileInput(pk *mldsa.PublicKey, sig []byte, context string, msg []byte
 	if err != nil {
 		return nil, err
 	}
-	ctxSig, err := signatureWithContext(v, sig, context)
+	ctxSig, err := SignatureWithContext(v, sig, context)
 	if err != nil {
 		return nil, err
 	}
@@ -116,9 +116,13 @@ func variantOfKey(pk *mldsa.PublicKey) (Variant, error) {
 	return v, nil
 }
 
-// signatureWithContext returns `sig || c || context` where c is the length of
-// the context.
-func signatureWithContext(v Variant, sig []byte, context string) ([]byte, error) {
+// SignatureWithContext returns `sig || c || context` where c is the length of
+// the context, i.e. the portion of [Precompile] input between the public key
+// and the message.
+func SignatureWithContext(v Variant, sig []byte, context string) ([]byte, error) {
+	if !v.IsValid() {
+		return nil, fmt.Errorf("invalid %T %d", v, v)
+	}
 	if n := v.SignatureSize(); len(sig) != n {
 		return nil, fmt.Errorf("%s signature of length %d; MUST be %d", v, len(sig), n)
 	}

@@ -1,0 +1,257 @@
+// Copyright 2026 the libevm authors.
+//
+// The libevm additions to go-ethereum are free software: you can redistribute
+// them and/or modify them under the terms of the GNU Lesser General Public License
+// as published by the Free Software Foundation, either version 3 of the License,
+// or (at your option) any later version.
+//
+// The libevm additions are distributed in the hope that they will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Lesser
+// General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public License
+// along with the go-ethereum library. If not, see
+// <http://www.gnu.org/licenses/>.
+
+package erc1271_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/ethereum/go-ethereum/accounts/abi"
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/rawdb"
+	"github.com/ethereum/go-ethereum/core/state"
+	"github.com/ethereum/go-ethereum/core/vm"
+	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/params"
+	"github.com/holiman/uint256"
+	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
+
+	"github.com/ava-labs/libevm/x/mldsa"
+	"github.com/ava-labs/libevm/x/mldsa/internal/mldsatest"
+
+	. "github.com/ava-labs/libevm/x/mldsa/erc1271"
+)
+
+func TestMagicValue(t *testing.T) {
+	require.Equal(t, crypto.Keccak256([]byte(IsValidSignatureSig))[:4], MagicValue[:])
+}
+
+var precompileAddr = common.BytesToAddress([]byte("ML-DSA precompile"))
+
+func init() {
+	// TODO(arr4n): this is a hack to inject the precompile into geth.
+	vm.PrecompiledContractsCancun[precompileAddr] = mldsa.Precompile{}
+}
+
+func newEVM(t require.TestingT) *vm.EVM {
+	sdb, err := state.New(common.Hash{}, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
+	require.NoError(t, err, "state.New()")
+
+	cfg := params.MergedTestChainConfig
+	block := vm.BlockContext{
+		BlockNumber: common.Big0,
+		Time:        0,
+		Random:      &common.Hash{},
+		BaseFee:     common.Big0,
+		CanTransfer: func(vm.StateDB, common.Address, *uint256.Int) bool { return true },
+		Transfer:    func(vm.StateDB, common.Address, common.Address, *uint256.Int) {},
+	}
+	evm := vm.NewEVM(block, vm.TxContext{}, sdb, cfg, vm.Config{})
+
+	rules := evm.ChainConfig().Rules(block.BlockNumber, block.Random != nil, block.Time)
+	require.Truef(t, rules.IsCancun && !rules.IsPrague && !rules.IsVerkle, "%T.Rules() MUST be Cancun for precompile injection", cfg)
+	return evm
+}
+
+var (
+	deployer = vm.AccountRef(common.BytesToAddress([]byte("deployer")))
+	caller   = vm.AccountRef(common.BytesToAddress([]byte("caller")))
+)
+
+func deploy(t require.TestingT, evm *vm.EVM, data []byte) (common.Address, error) {
+	_, addr, _, err := evm.Create(deployer, data, 30e6, uint256.NewInt(0))
+	return addr, err
+}
+
+var isValidSignatureABI abi.Method
+
+func init() {
+	bytes32, err := abi.NewType("bytes32", "", nil)
+	if err != nil {
+		panic(err)
+	}
+	bytes, err := abi.NewType("bytes", "", nil)
+	if err != nil {
+		panic(err)
+	}
+	isValidSignatureABI = abi.NewMethod(
+		"isValidSignature", "isValidSignature", abi.Function, "view", false, false,
+		abi.Arguments{{Type: bytes32}, {Type: bytes}},
+		abi.Arguments{{Type: bytes32}}, // bytes4 is left-aligned so equivalent
+	)
+}
+
+func isValidSignature(t require.TestingT, evm *vm.EVM, contract common.Address, hash common.Hash, sig []byte) ([]byte, uint64, error) {
+	args, err := isValidSignatureABI.Inputs.Pack(hash, sig)
+	require.NoError(t, err, "Pack()")
+	const gas = 30e6
+	ret, left, err := evm.StaticCall(caller, contract, slices.Concat(isValidSignatureABI.ID, args), gas)
+	return ret, gas - left, err
+}
+
+func magicWord() []byte {
+	w := make([]byte, 32)
+	copy(w, MagicValue[:])
+	return w
+}
+
+func TestERC1271(t *testing.T) {
+	evm := newEVM(t)
+
+	rapid.Check(t, func(t *rapid.T) {
+		snap := evm.StateDB.Snapshot()
+		defer evm.StateDB.RevertToSnapshot(snap)
+
+		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 32, 32))
+		hash := common.BytesToHash(s.Msg)
+
+		data, err := DeploymentData(s.PK, precompileAddr)
+		require.NoError(t, err, "DeploymentData()")
+		addr, err := deploy(t, evm, data)
+		require.NoError(t, err, "deploy")
+
+		code := evm.StateDB.GetCode(addr)
+		require.Equal(t, slices.Concat([]byte{byte(s.V)}, s.PK.Bytes()), code[len(code)-1-s.V.PublicKeySize():], "deployed code suffix")
+
+		sig, err := Signature(s.V, s.Sig, s.Context)
+		require.NoError(t, err, "Signature()")
+
+		ret, gas, err := isValidSignature(t, evm, addr, hash, sig)
+		require.NoError(t, err, "isValidSignature()")
+		require.Equal(t, magicWord(), ret, "isValidSignature() with valid signature")
+		t.Logf("%s isValidSignature() gas: %d", s.V, gas)
+
+		zero := make([]byte, 32)
+		switch rapid.IntRange(0, 4).Draw(t, "unhappy path") {
+		case 0:
+			hash = common.Hash(mldsatest.NotEqual(t, rapid.Custom(func(t *rapid.T) common.Hash {
+				return common.BytesToHash(rapid.SliceOfN(rapid.Byte(), 32, 32).Draw(t, "h"))
+			}), hash, "wrong hash"))
+		case 1:
+			i := rapid.IntRange(0, len(s.Sig)-1).Draw(t, "tampered signature byte")
+			sig[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
+		case 2:
+			sig[len(s.Sig)] = mldsatest.NotEqual(t, rapid.Byte(), byte(len(s.Context)), "wrong context length")
+		case 3:
+			sig = append(sig, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "trailing bytes")...)
+		case 4:
+			sig = sig[:rapid.IntRange(0, len(sig)-1).Draw(t, "truncate")]
+		}
+		ret, _, err = isValidSignature(t, evm, addr, hash, sig)
+		require.NoError(t, err, "isValidSignature()")
+		require.Equal(t, zero, ret, "isValidSignature() with invalid signature")
+	})
+}
+
+// TestERC1271TrailingBytes demonstrates why the ERC-1271 contract MUST check
+// the length of the signature: the precompile treats trailing bytes as a
+// prefix of the hash.
+func TestERC1271TrailingBytes(t *testing.T) {
+	evm := newEVM(t)
+
+	rapid.Check(t, func(t *rapid.T) {
+		snap := evm.StateDB.Snapshot()
+		defer evm.StateDB.RevertToSnapshot(snap)
+
+		// A message signed for a purpose other than ERC-1271.
+		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 33, -1))
+		prefix, hash := s.Msg[:len(s.Msg)-32], common.BytesToHash(s.Msg[len(s.Msg)-32:])
+
+		sig, err := Signature(s.V, s.Sig, s.Context)
+		require.NoError(t, err, "Signature()")
+		sig = append(sig, prefix...)
+
+		got, err := mldsa.Precompile{}.Run(slices.Concat([]byte{byte(s.V)}, s.PK.Bytes(), sig, hash[:]))
+		require.NoError(t, err)
+		require.NotEmpty(t, got, "precompile accepts trailing bytes as message prefix")
+
+		data, err := DeploymentData(s.PK, precompileAddr)
+		require.NoError(t, err, "DeploymentData()")
+		addr, err := deploy(t, evm, data)
+		require.NoError(t, err, "deploy")
+
+		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
+		require.NoError(t, err, "isValidSignature()")
+		require.Equal(t, make([]byte, 32), ret, "isValidSignature() with trailing bytes")
+	})
+}
+
+func TestERC1271Constructor(t *testing.T) {
+	evm := newEVM(t)
+
+	rapid.Check(t, func(t *rapid.T) {
+		snap := evm.StateDB.Snapshot()
+		defer evm.StateDB.RevertToSnapshot(snap)
+
+		v := mldsatest.GenVariant.Draw(t, "variant")
+		init, err := InitCode(v, precompileAddr)
+		require.NoError(t, err, "InitCode()")
+		pk := rapid.SliceOfN(rapid.Byte(), v.PublicKeySize(), v.PublicKeySize()).Draw(t, "public key")
+		arg := slices.Concat([]byte{byte(v)}, pk)
+
+		switch rapid.IntRange(0, 3).Draw(t, "unhappy path") {
+		case 0:
+			arg[0] = mldsatest.NotEqual(t, rapid.Byte(), byte(v), "wrong variant")
+		case 1:
+			arg = arg[:rapid.IntRange(0, len(arg)-1).Draw(t, "truncate")]
+		case 2:
+			arg = append(arg, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "extra")...)
+		case 3:
+			other := mldsatest.NotEqual(t, mldsatest.GenVariant, v, "other variant")
+			arg = slices.Concat([]byte{byte(other)}, make([]byte, other.PublicKeySize()))
+		}
+		_, err = deploy(t, evm, slices.Concat(init, arg))
+		require.ErrorIs(t, err, vm.ErrExecutionReverted)
+	})
+}
+
+func TestERC1271WrongSelector(t *testing.T) {
+	evm := newEVM(t)
+	for _, v := range mldsa.Variants() {
+		data, err := DeploymentData(mldsatest.MustKey(t, v).PublicKey(), precompileAddr)
+		require.NoError(t, err)
+		addr, err := deploy(t, evm, data)
+		require.NoError(t, err)
+
+		_, _, err = evm.StaticCall(caller, addr, []byte{0xde, 0xad, 0xbe, 0xef}, 1e6)
+		require.ErrorIs(t, err, vm.ErrExecutionReverted)
+	}
+}
+
+func TestERC1271MissingPrecompile(t *testing.T) {
+	evm := newEVM(t)
+	missing := common.BytesToAddress([]byte("no precompile here"))
+
+	for _, v := range mldsa.Variants() {
+		sk := mldsatest.MustKey(t, v)
+		data, err := DeploymentData(sk.PublicKey(), missing)
+		require.NoError(t, err)
+		addr, err := deploy(t, evm, data)
+		require.NoError(t, err)
+
+		var hash common.Hash
+		raw, err := sk.Sign(nil, hash[:], nil)
+		require.NoError(t, err)
+		sig, err := Signature(v, raw, "")
+		require.NoError(t, err)
+
+		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
+		require.NoError(t, err)
+		require.Equal(t, make([]byte, 32), ret, "fails closed")
+	}
+}
