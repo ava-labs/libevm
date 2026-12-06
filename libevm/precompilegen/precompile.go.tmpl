@@ -27,6 +27,13 @@ type Contract interface {
 {{end}}
 }
 
+// Function selectors for the non-fallback methods of [Contract].
+const (
+{{range methods .ABI}}
+    {{.Name}}Selector abi.Selector = {{hex .ID}}
+{{- end}}
+)
+
 type methodDispatcher = func(Contract, vm.PrecompileEnvironment, []byte) ([]byte, error)
 
 var (
