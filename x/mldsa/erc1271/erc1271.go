@@ -14,26 +14,31 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package mldsa
+// Package erc1271 provides an ERC-1271 contract, written in SpecOps, that
+// verifies ML-DSA signatures with the [mldsa.Precompile] and couples a single
+// public key to an address by storing the key in the contract's own code.
+package erc1271
 
 import (
-	"crypto/mldsa"
+	stdmldsa "crypto/mldsa"
 	"fmt"
 	"slices"
 
 	. "github.com/arr4n/specops"
 	"github.com/arr4n/specops/stack"
 	"github.com/ethereum/go-ethereum/common"
+
+	"github.com/ava-labs/libevm/x/mldsa"
 )
 
 // IsValidSignatureSig is the ERC-1271 function signature.
 const IsValidSignatureSig = "isValidSignature(bytes32,bytes)"
 
-// ERC1271MagicValue is the 4-byte selector of [IsValidSignatureSig], returned
+// MagicValue is the 4-byte selector of [IsValidSignatureSig], returned
 // by `isValidSignature()` if a signature is valid.
-var ERC1271MagicValue = [4]byte{0x16, 0x26, 0xba, 0x7e}
+var MagicValue = [4]byte{0x16, 0x26, 0xba, 0x7e}
 
-// ERC1271Signature returns the `signature` argument for `isValidSignature()`,
+// Signature returns the `signature` argument for `isValidSignature()`,
 // which is the concatenation of:
 //
 //   - s bytes: the signature, where s is the variant's signature size;
@@ -41,21 +46,18 @@ var ERC1271MagicValue = [4]byte{0x16, 0x26, 0xba, 0x7e}
 //   - c bytes: the context string.
 //
 // The message signed MUST be the `bytes32` hash argument.
-func ERC1271Signature(v Variant, sig []byte, context string) ([]byte, error) {
-	if !v.IsValid() {
-		return nil, fmt.Errorf("invalid %T %d", v, v)
-	}
-	return signatureWithContext(v, sig, context)
+func Signature(v mldsa.Variant, sig []byte, context string) ([]byte, error) {
+	return mldsa.SignatureWithContext(v, sig, context)
 }
 
 // RuntimeCode returns the code of an ERC-1271 contract that verifies
-// signatures by calling [Precompile] at the specified address.
+// signatures by calling [mldsa.Precompile] at the specified address.
 //
 // The code is incomplete as it expects `v || pk` to be appended to it, which
 // is performed by the constructor in [InitCode]. Calls to `isValidSignature()`
 // copy `v || pk` from the contract's own code to avoid `SLOAD` or
 // `EXTCODECOPY`, and to couple the contract's address to a single public key.
-func RuntimeCode(v Variant, precompile common.Address) (Code, error) {
+func RuntimeCode(v mldsa.Variant, precompile common.Address) (Code, error) {
 	if !v.IsValid() {
 		return nil, fmt.Errorf("invalid %T %d", v, v)
 	}
@@ -124,7 +126,7 @@ func RuntimeCode(v Variant, precompile common.Address) (Code, error) {
 			Fn(EQ, PUSH(1), Fn(MLOAD, PUSH0)),
 		),
 		AND,
-		Fn(MUL, Fn(SHL, PUSH(256-32), PUSH(ERC1271MagicValue[:]))),
+		Fn(MUL, Fn(SHL, PUSH(256-32), PUSH(MagicValue[:]))),
 		Fn(MSTORE, PUSH0),
 		Fn(RETURN, PUSH0, PUSH(32)),
 
@@ -136,7 +138,7 @@ func RuntimeCode(v Variant, precompile common.Address) (Code, error) {
 // [RuntimeCode]. The constructor argument, which MUST be appended to the init
 // code, is `v || pk` where pk is a public key of the variant. The constructor
 // reverts if the argument has the wrong length or v doesn't match.
-func InitCode(v Variant, precompile common.Address) ([]byte, error) {
+func InitCode(v mldsa.Variant, precompile common.Address) ([]byte, error) {
 	rt, err := RuntimeCode(v, precompile)
 	if err != nil {
 		return nil, err
@@ -175,10 +177,10 @@ func InitCode(v Variant, precompile common.Address) ([]byte, error) {
 
 // DeploymentData returns the init code, as described by [InitCode], with its
 // constructor argument appended.
-func DeploymentData(pk *mldsa.PublicKey, precompile common.Address) ([]byte, error) {
-	v, err := variantOfKey(pk)
-	if err != nil {
-		return nil, err
+func DeploymentData(pk *stdmldsa.PublicKey, precompile common.Address) ([]byte, error) {
+	v, ok := mldsa.VariantOf(pk.Parameters())
+	if !ok {
+		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", pk.Parameters())
 	}
 	init, err := InitCode(v, precompile)
 	if err != nil {
