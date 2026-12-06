@@ -37,22 +37,16 @@ func Variants() []Variant {
 	return []Variant{MLDSA44, MLDSA65, MLDSA87}
 }
 
-type config struct {
-	params        mldsa.Parameters
-	publicKeySize int
-	signatureSize int
-}
-
-var configs = map[Variant]config{
-	MLDSA44: {mldsa.MLDSA44(), mldsa.MLDSA44PublicKeySize, mldsa.MLDSA44SignatureSize},
-	MLDSA65: {mldsa.MLDSA65(), mldsa.MLDSA65PublicKeySize, mldsa.MLDSA65SignatureSize},
-	MLDSA87: {mldsa.MLDSA87(), mldsa.MLDSA87PublicKeySize, mldsa.MLDSA87SignatureSize},
+var parameters = map[Variant]mldsa.Parameters{
+	MLDSA44: mldsa.MLDSA44(),
+	MLDSA65: mldsa.MLDSA65(),
+	MLDSA87: mldsa.MLDSA87(),
 }
 
 // VariantOf returns the Variant corresponding to the parameters.
 func VariantOf(p mldsa.Parameters) (Variant, bool) {
-	for v, c := range configs {
-		if c.params == p {
+	for v, q := range parameters {
+		if q == p {
 			return v, true
 		}
 	}
@@ -61,35 +55,25 @@ func VariantOf(p mldsa.Parameters) (Variant, bool) {
 
 // IsValid returns whether v is a supported variant.
 func (v Variant) IsValid() bool {
-	_, ok := configs[v]
+	_, ok := parameters[v]
 	return ok
 }
 
 // Parameters returns the ML-DSA parameter set identified by v. It panics if v
 // is invalid.
-func (v Variant) Parameters() mldsa.Parameters { return v.mustConfig().params }
-
-// PublicKeySize returns the length of a public key, in bytes. It panics if v
-// is invalid.
-func (v Variant) PublicKeySize() int { return v.mustConfig().publicKeySize }
-
-// SignatureSize returns the length of a signature, in bytes. It panics if v is
-// invalid.
-func (v Variant) SignatureSize() int { return v.mustConfig().signatureSize }
-
-// String returns the name of the parameter set, or "invalid ML-DSA variant".
-func (v Variant) String() string {
-	c, ok := configs[v]
-	if !ok {
-		return "invalid ML-DSA variant"
-	}
-	return c.params.String()
-}
-
-func (v Variant) mustConfig() config {
-	c, ok := configs[v]
+func (v Variant) Parameters() mldsa.Parameters {
+	p, ok := parameters[v]
 	if !ok {
 		panic(v.String())
 	}
-	return c
+	return p
+}
+
+// String returns the name of the parameter set, or "invalid ML-DSA variant".
+func (v Variant) String() string {
+	p, ok := parameters[v]
+	if !ok {
+		return "invalid ML-DSA variant"
+	}
+	return p.String()
 }

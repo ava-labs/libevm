@@ -68,8 +68,9 @@ func RuntimeCode(v mldsaevm.Variant, precompile common.Address) (Code, error) {
 		lengthOK         = JUMPDEST("signature length OK")
 	)
 	var (
-		keyLen = 1 + v.PublicKeySize() // v || pk
-		sigLen = v.SignatureSize()
+		params = v.Parameters()
+		keyLen = 1 + params.PublicKeySize() // v || pk
+		sigLen = params.SignatureSize()
 	)
 
 	return Code{
@@ -152,7 +153,7 @@ func InitCode(v mldsaevm.Variant, precompile common.Address) ([]byte, error) {
 		runtimeStart = Label("runtime")
 		deploy       = JUMPDEST("deploy")
 	)
-	n := len(runtime) + 1 + v.PublicKeySize() // runtime || v || pk
+	n := len(runtime) + 1 + v.Parameters().PublicKeySize() // runtime || v || pk
 
 	init := Code{
 		// Copying before checking allows the `v` check to use MLOAD.

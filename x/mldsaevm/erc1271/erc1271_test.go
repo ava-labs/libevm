@@ -126,7 +126,7 @@ func TestERC1271(t *testing.T) {
 		require.NoError(t, err, "deploy")
 
 		code := evm.StateDB.GetCode(addr)
-		require.Equal(t, slices.Concat([]byte{byte(s.V)}, s.PK.Bytes()), code[len(code)-1-s.V.PublicKeySize():], "deployed code suffix")
+		require.Equal(t, slices.Concat([]byte{byte(s.V)}, s.PK.Bytes()), code[len(code)-1-s.V.Parameters().PublicKeySize():], "deployed code suffix")
 
 		sig, err := Signature(s.V, s.Sig, s.Context)
 		require.NoError(t, err, "Signature()")
@@ -201,7 +201,7 @@ func TestERC1271Constructor(t *testing.T) {
 		v := mldsatest.GenVariant.Draw(t, "variant")
 		init, err := InitCode(v, precompileAddr)
 		require.NoError(t, err, "InitCode()")
-		pk := rapid.SliceOfN(rapid.Byte(), v.PublicKeySize(), v.PublicKeySize()).Draw(t, "public key")
+		pk := rapid.SliceOfN(rapid.Byte(), v.Parameters().PublicKeySize(), v.Parameters().PublicKeySize()).Draw(t, "public key")
 		arg := slices.Concat([]byte{byte(v)}, pk)
 
 		switch rapid.IntRange(0, 3).Draw(t, "unhappy path") {
@@ -213,7 +213,7 @@ func TestERC1271Constructor(t *testing.T) {
 			arg = append(arg, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "extra")...)
 		case 3:
 			other := mldsatest.NotEqual(t, mldsatest.GenVariant, v, "other variant")
-			arg = slices.Concat([]byte{byte(other)}, make([]byte, other.PublicKeySize()))
+			arg = slices.Concat([]byte{byte(other)}, make([]byte, other.Parameters().PublicKeySize()))
 		}
 		_, err = deploy(t, evm, slices.Concat(init, arg))
 		require.ErrorIs(t, err, vm.ErrExecutionReverted)
