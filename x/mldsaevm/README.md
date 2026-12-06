@@ -40,13 +40,15 @@ The init code is generated per variant in Go, so the runtime code contains no br
 > [!IMPORTANT]
 > The runtime code requires `signature` to be *exactly* `s + 1 + c` bytes long. Because the precompile treats all bytes after the context as the message, any trailing bytes would otherwise act as a prefix to `hash`. Anyone holding *any* signature by the same key and with the same context (e.g. one produced for an unrelated protocol) over a message `prefix || h` could then pass it off as a signature over `h`. See `TestERC1271TrailingBytes`.
 
-### Benefit: no public key in calldata
+### Benefits
+
+#### No public key in calldata
 
 ML-DSA public keys are large (1312–2592 bytes). Providing one with every verification would add up to ~21k–41k gas of calldata (at 16 gas per non-zero byte), before any memory-expansion costs. Storing the key in contract storage instead would cost tens of cold `SLOAD`s per verification, and storing it as the code of a separate account requires an additional `EXTCODECOPY` of another (cold) account.
 
 Instead, the key lives in the code that is already executing: `CODECOPY` costs 3 gas per word with no access surcharge, and the calldata carries only the signature, context, and hash.
 
-### Benefit: one address, one public key
+#### One address, one public key
 
 The deployed code is immutable: it has no storage, no `DELEGATECALL`, no `SELFDESTRUCT`, and no upgrade path. The public key is therefore fixed for the lifetime of the address, and the address *is* a commitment to the key.
 
