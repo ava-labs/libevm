@@ -18,23 +18,23 @@
 package mldsatest
 
 import (
-	stdmldsa "crypto/mldsa"
+	"crypto/mldsa"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"github.com/ava-labs/libevm/x/mldsa"
+	"github.com/ava-labs/libevm/x/mldsaevm"
 )
 
 // GenVariant generates supported variants.
-var GenVariant = rapid.SampledFrom(mldsa.Variants())
+var GenVariant = rapid.SampledFrom(mldsaevm.Variants())
 
 // Signed is a valid signature with its key, context, and message.
 type Signed struct {
-	V       mldsa.Variant
-	SK      *stdmldsa.PrivateKey
-	PK      *stdmldsa.PublicKey
+	V       mldsaevm.Variant
+	SK      *mldsa.PrivateKey
+	PK      *mldsa.PublicKey
 	Sig     []byte
 	Context string
 	Msg     []byte
@@ -44,18 +44,18 @@ type Signed struct {
 func DrawSigned(t *rapid.T, genMsg *rapid.Generator[[]byte]) Signed {
 	v := GenVariant.Draw(t, "variant")
 	// Fuzzing requires determinism for reproducible coverage.
-	seed := rapid.SliceOfN(rapid.Byte(), stdmldsa.PrivateKeySize, stdmldsa.PrivateKeySize).Draw(t, "seed")
-	sk, err := stdmldsa.NewPrivateKey(v.Parameters(), seed)
+	seed := rapid.SliceOfN(rapid.Byte(), mldsa.PrivateKeySize, mldsa.PrivateKeySize).Draw(t, "seed")
+	sk, err := mldsa.NewPrivateKey(v.Parameters(), seed)
 	require.NoError(t, err, "NewPrivateKey()")
 
 	s := Signed{
 		V:       v,
 		SK:      sk,
 		PK:      sk.PublicKey(),
-		Context: rapid.StringN(0, mldsa.MaxContextLength, mldsa.MaxContextLength).Draw(t, "context"),
+		Context: rapid.StringN(0, mldsaevm.MaxContextLength, mldsaevm.MaxContextLength).Draw(t, "context"),
 		Msg:     genMsg.Draw(t, "message"),
 	}
-	s.Sig, err = sk.SignDeterministic(s.Msg, &stdmldsa.Options{Context: s.Context})
+	s.Sig, err = sk.SignDeterministic(s.Msg, &mldsa.Options{Context: s.Context})
 	require.NoError(t, err, "SignDeterministic()")
 	return s
 }
@@ -66,9 +66,9 @@ func NotEqual[T comparable](t *rapid.T, gen *rapid.Generator[T], not T, label st
 }
 
 // MustKey generates a random key of the variant.
-func MustKey(t *testing.T, v mldsa.Variant) *stdmldsa.PrivateKey {
+func MustKey(t *testing.T, v mldsaevm.Variant) *mldsa.PrivateKey {
 	t.Helper()
-	sk, err := stdmldsa.GenerateKey(v.Parameters())
+	sk, err := mldsa.GenerateKey(v.Parameters())
 	require.NoError(t, err)
 	return sk
 }

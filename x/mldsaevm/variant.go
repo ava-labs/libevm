@@ -14,10 +14,10 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-// Package mldsa provides an EVM precompile for verifying ML-DSA (FIPS 204)
+// Package mldsaevm provides an EVM precompile for verifying ML-DSA (FIPS 204)
 // signatures, and an ERC-1271 contract that couples a single ML-DSA public key
 // to an address by storing the key in the contract's own code.
-package mldsa
+package mldsaevm
 
 import "crypto/mldsa"
 

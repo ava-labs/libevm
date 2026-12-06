@@ -31,10 +31,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"github.com/ava-labs/libevm/x/mldsa"
-	"github.com/ava-labs/libevm/x/mldsa/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/mldsaevm"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
 
-	. "github.com/ava-labs/libevm/x/mldsa/erc1271"
+	. "github.com/ava-labs/libevm/x/mldsaevm/erc1271"
 )
 
 func TestMagicValue(t *testing.T) {
@@ -45,7 +45,7 @@ var precompileAddr = common.BytesToAddress([]byte("ML-DSA precompile"))
 
 func init() {
 	// TODO(arr4n): this is a hack to inject the precompile into geth.
-	vm.PrecompiledContractsCancun[precompileAddr] = mldsa.Precompile{}
+	vm.PrecompiledContractsCancun[precompileAddr] = mldsaevm.Precompile{}
 }
 
 func newEVM(t require.TestingT) *vm.EVM {
@@ -176,7 +176,7 @@ func TestERC1271TrailingBytes(t *testing.T) {
 		require.NoError(t, err, "Signature()")
 		sig = append(sig, prefix...)
 
-		got, err := mldsa.Precompile{}.Run(slices.Concat([]byte{byte(s.V)}, s.PK.Bytes(), sig, hash[:]))
+		got, err := mldsaevm.Precompile{}.Run(slices.Concat([]byte{byte(s.V)}, s.PK.Bytes(), sig, hash[:]))
 		require.NoError(t, err)
 		require.NotEmpty(t, got, "precompile accepts trailing bytes as message prefix")
 
@@ -222,7 +222,7 @@ func TestERC1271Constructor(t *testing.T) {
 
 func TestERC1271WrongSelector(t *testing.T) {
 	evm := newEVM(t)
-	for _, v := range mldsa.Variants() {
+	for _, v := range mldsaevm.Variants() {
 		data, err := DeploymentData(mldsatest.MustKey(t, v).PublicKey(), precompileAddr)
 		require.NoError(t, err)
 		addr, err := deploy(t, evm, data)
@@ -237,7 +237,7 @@ func TestERC1271MissingPrecompile(t *testing.T) {
 	evm := newEVM(t)
 	missing := common.BytesToAddress([]byte("no precompile here"))
 
-	for _, v := range mldsa.Variants() {
+	for _, v := range mldsaevm.Variants() {
 		sk := mldsatest.MustKey(t, v)
 		data, err := DeploymentData(sk.PublicKey(), missing)
 		require.NoError(t, err)

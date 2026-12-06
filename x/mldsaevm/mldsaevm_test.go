@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package mldsa_test
+package mldsaevm_test
 
 import (
 	"slices"
@@ -23,9 +23,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"github.com/ava-labs/libevm/x/mldsa/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
 
-	. "github.com/ava-labs/libevm/x/mldsa"
+	. "github.com/ava-labs/libevm/x/mldsaevm"
 )
 
 func TestVariantConstants(t *testing.T) {
