@@ -125,24 +125,33 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 	const (
 		isValidSignatureSig = "isValidSignature(bytes32,bytes)"
 		pubKey              = Label("v || pk")
-		isValidSignature    = JUMPDEST("isValidSignature")
+		sigCheckJumpDest    = JUMPDEST("isValidSignature")
 		lengthOK            = JUMPDEST("signature length OK")
+		word                = 256
 	)
+	bits := func(bytes int) int { return 8 * bytes }
 	var (
 		keyLen = 1 + params.PublicKeySize() // v || pk
 		sigLen = params.SignatureSize()
 	)
 
 	return Code{
-		Fn(EQ,
-			PUSHSelector(isValidSignatureSig),
-			Fn(SHR, PUSH(256-32), Fn(CALLDATALOAD, PUSH0)),
+		Fn(JUMPI,
+			PUSH(sigCheckJumpDest),
+			Fn(EQ,
+				Fn(SHR,
+					PUSH(word-bits(4)),
+					Fn(CALLDATALOAD, PUSH0),
+				),
+				PUSHSelector(isValidSignatureSig),
+			),
 		),
-		Fn(JUMPI, PUSH(isValidSignature)),
+		// else
 		Fn(REVERT, PUSH0, PUSH0),
 
-		JUMPDEST(isValidSignature),
-		stack.SetDepth(0),
+		// All [specops.Fn] calls above consume the whole stack.
+		JUMPDEST(sigCheckJumpDest), stack.SetDepth(0),
+
 		// Calldata: selector(4) || hash(32) || offset(32) || ...
 		// The `bytes` offset is relative to the end of the selector and points
 		// to the 32-byte length, which is followed by the data.
