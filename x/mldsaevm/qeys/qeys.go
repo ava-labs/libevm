@@ -77,51 +77,6 @@ func Signature(p mldsa.Parameters, sig []byte, context string) ([]byte, error) {
 	return slices.Concat(sig, []byte{byte(len(context))}, []byte(context)), nil
 }
 
-// initCode returns the init code without the constructor argument, pk. The
-// constructor reverts if the argument has the wrong length.
-func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error) {
-	rt, err := runtimeCode(params, precompile)
-	if err != nil {
-		return nil, err
-	}
-	runtime, err := rt.Compile()
-	if err != nil {
-		return nil, fmt.Errorf("compiling runtime code: %v", err)
-	}
-
-	const (
-		runtimeStart = Label("runtime")
-		deploy       = JUMPDEST("deploy")
-	)
-	n := len(runtime) + params.PublicKeySize() // runtime || pk
-
-	init := Code{
-		Fn(JUMPI,
-			PUSH(deploy),
-			Fn(AND,
-				Fn(ISZERO, CALLVALUE),
-				Fn(EQ,
-					CODESIZE,
-					Fn(ADD, PUSH(runtimeStart), PUSH(n)),
-				),
-			),
-		),
-		stack.ExpectDepth(0),
-		// else
-		Fn(REVERT, PUSH0, PUSH0),
-
-		JUMPDEST(deploy), stack.SetDepth(0),
-		Fn(CODECOPY, PUSH0, PUSH(runtimeStart), PUSH(n)),
-		Fn(RETURN, PUSH0, PUSH(n)),
-
-		// Tags are absolute so the runtime code is compiled independently
-		// otherwise its JUMPDESTs would be offset by the constructor.
-		Label(runtimeStart),
-		Raw(runtime),
-	}
-	return init.Compile()
-}
-
 // runtimeCode returns the runtime code, which ends with the parameter-set
 // selector, v, and expects the constructor to append pk.
 func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, error) {
@@ -266,4 +221,49 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 		Label(pubKey),
 		Raw{variant},
 	}, nil
+}
+
+// initCode returns the init code without the constructor argument, pk. The
+// constructor reverts if the argument has the wrong length.
+func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error) {
+	rt, err := runtimeCode(params, precompile)
+	if err != nil {
+		return nil, err
+	}
+	runtime, err := rt.Compile()
+	if err != nil {
+		return nil, fmt.Errorf("compiling runtime code: %v", err)
+	}
+
+	const (
+		runtimeStart = Label("runtime")
+		deploy       = JUMPDEST("deploy")
+	)
+	n := len(runtime) + params.PublicKeySize() // runtime || pk
+
+	init := Code{
+		Fn(JUMPI,
+			PUSH(deploy),
+			Fn(AND,
+				Fn(ISZERO, CALLVALUE),
+				Fn(EQ,
+					CODESIZE,
+					Fn(ADD, PUSH(runtimeStart), PUSH(n)),
+				),
+			),
+		),
+		stack.ExpectDepth(0),
+		// else
+		Fn(REVERT, PUSH0, PUSH0),
+
+		JUMPDEST(deploy), stack.SetDepth(0),
+		Fn(CODECOPY, PUSH0, PUSH(runtimeStart), PUSH(n)),
+		Fn(RETURN, PUSH0, PUSH(n)),
+
+		// Tags are absolute so the runtime code is compiled independently
+		// otherwise its JUMPDESTs would be offset by the constructor.
+		Label(runtimeStart),
+		Raw(runtime),
+	}
+	return init.Compile()
 }
