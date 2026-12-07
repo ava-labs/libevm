@@ -25,6 +25,8 @@ import (
 	"github.com/arr4n/specops/stack"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
+
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/selector"
 )
 
 const isValidSignatureSig = "isValidSignature(bytes32,bytes)"
@@ -80,21 +82,6 @@ func Signature(p mldsa.Parameters, sig []byte, context string) ([]byte, error) {
 	return slices.Concat(sig, []byte{byte(len(context))}, []byte(context)), nil
 }
 
-// selector duplicates the precompile's parameter-set selector to avoid a
-// dependency on its module.
-func selector(p mldsa.Parameters) (byte, error) {
-	switch p {
-	case mldsa.MLDSA44():
-		return 44, nil
-	case mldsa.MLDSA65():
-		return 65, nil
-	case mldsa.MLDSA87():
-		return 87, nil
-	default:
-		return 0, fmt.Errorf("unsupported ML-DSA parameters %s", p)
-	}
-}
-
 // initCode returns the init code without the constructor argument, pk. The
 // constructor reverts if the argument has the wrong length.
 func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error) {
@@ -134,9 +121,9 @@ func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error
 // runtimeCode returns the runtime code, which ends with the parameter-set
 // selector, v, and expects the constructor to append pk.
 func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, error) {
-	v, err := selector(params)
-	if err != nil {
-		return nil, err
+	v, ok := selector.Of(params)
+	if !ok {
+		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
 	}
 
 	const (

@@ -20,6 +20,8 @@ import (
 	"crypto/mldsa"
 	"fmt"
 	"slices"
+
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/selector"
 )
 
 // maxContextLength is the maximum length of an ML-DSA context string, as
@@ -48,21 +50,16 @@ const maxContextLength = 255
 // See [Input] for building input.
 type Precompile struct{}
 
-var bySelector = map[byte]mldsa.Parameters{
-	44: mldsa.MLDSA44(),
-	65: mldsa.MLDSA65(),
-	87: mldsa.MLDSA87(),
-}
+var bySelector = make(map[byte]mldsa.Parameters)
 
-// selector returns the byte that selects the parameter set in [Precompile]
-// input.
-func selector(p mldsa.Parameters) (byte, bool) {
-	for s, q := range bySelector {
-		if q == p {
-			return s, true
+func init() {
+	for _, p := range []mldsa.Parameters{mldsa.MLDSA44(), mldsa.MLDSA65(), mldsa.MLDSA87()} {
+		s, ok := selector.Of(p)
+		if !ok {
+			panic(p.String())
 		}
+		bySelector[s] = p
 	}
-	return 0, false
 }
 
 // RequiredGas returns the gas cost of calling the precompile with the input.
@@ -117,7 +114,7 @@ func verify(input []byte) bool {
 // signature over msg, with the context string, by pk.
 func Input(pk *mldsa.PublicKey, sig []byte, context string, msg []byte) ([]byte, error) {
 	params := pk.Parameters()
-	sel, ok := selector(params)
+	sel, ok := selector.Of(params)
 	if !ok {
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
 	}
