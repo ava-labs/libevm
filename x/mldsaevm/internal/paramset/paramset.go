@@ -14,15 +14,20 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-// Package selector maps ML-DSA parameter sets to the byte that selects them in
-// precompile input.
-package selector
+// Package paramset enumerates the supported ML-DSA parameter sets and maps them
+// to the byte that selects them in precompile input.
+package paramset
 
 import "crypto/mldsa"
 
-// Of returns the byte that selects the parameter set, and whether it is
+// All returns all supported parameter sets.
+func All() []mldsa.Parameters {
+	return []mldsa.Parameters{mldsa.MLDSA44(), mldsa.MLDSA65(), mldsa.MLDSA87()}
+}
+
+// Selector returns the byte that selects the parameter set, and whether it is
 // supported.
-func Of(p mldsa.Parameters) (byte, bool) {
+func Selector(p mldsa.Parameters) (byte, bool) {
 	switch p {
 	case mldsa.MLDSA44():
 		return 44, true
@@ -33,4 +38,14 @@ func Of(p mldsa.Parameters) (byte, bool) {
 	default:
 		return 0, false
 	}
+}
+
+// FromSelector is the inverse of [Selector].
+func FromSelector(s byte) (mldsa.Parameters, bool) {
+	for _, p := range All() {
+		if t, _ := Selector(p); t == s {
+			return p, true
+		}
+	}
+	return mldsa.Parameters{}, false
 }

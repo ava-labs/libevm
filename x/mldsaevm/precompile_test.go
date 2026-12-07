@@ -24,7 +24,7 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/selector"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 
 	. "github.com/ava-labs/libevm/x/mldsaevm"
 )
@@ -62,7 +62,7 @@ func TestPrecompile(t *testing.T) {
 		switch unhappy {
 		case "wrong parameters":
 			other := mldsatest.NotEqual(t, mldsatest.GenParameters, s.Params(), "wrong parameters")
-			bad[0], _ = selector.Of(other)
+			bad[0], _ = paramset.Selector(other)
 		case "invalid selector":
 			bad[0] = mldsatest.NotEqual(t, rapid.Byte(), input[0], "invalid selector")
 		case "tampered signature":
