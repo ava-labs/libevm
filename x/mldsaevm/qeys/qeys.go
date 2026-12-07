@@ -129,57 +129,56 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
 	}
 
-	//   calldata pos | contents    | bytes
-	// -------------- | ----------- | -----
-	//              0 | selector    | 4
+	//       calldata pos | contents      | bytes
+	// ------------------ | ------------- | -----
+	//                  0 | selector      | 4
 	//
 	// ABI-encoded data starts here so is all offset by selector length of 4
 	//
-	//              4 | hash        | 32
-	//      4+32 = 36 | sigOffset   | 32
+	//                  4 | hash          | 32
+	//          4+32 = 36 | payloadOffset | 32
 	//
 	// ABI encoding allows other bytes here but standard encoding doesn't
 	//
-	//    4+sigOffset | sigLen      | 32
-	// 4+sigOffset+32 | sig||c||ctx | sigLen
+	//    4+payloadOffset | payloadLen    | 32
+	// 4+payloadOffset+32 | sig||c||ctx   | payloadLen
 	const (
-		wordBits      = 256
-		wordBytes     = wordBits / 8
-		selectorPos   = 0
-		selectorBytes = 4
-		hashPos       = selectorPos + selectorBytes
-		hashBytes     = wordBytes
-		sigOffsetPos  = hashPos + hashBytes
-		sigLenBytes   = wordBytes
+		wordBits         = 256
+		wordBytes        = wordBits / 8
+		selectorPos      = 0
+		selectorBytes    = 4
+		hashPos          = selectorPos + selectorBytes
+		hashBytes        = wordBytes
+		payloadOffsetPos = hashPos + hashBytes
+		payloadLenBytes  = wordBytes
+		contextLenBytes  = 1
 	)
 	bits := func(bytes int) int { return 8 * bytes }
 
-	// Stack "variables"
 	const (
-		sigPosStackVar = Inverted(DUP1) + iota
-		sigLenStackVar
-		success
+		stackPayloadPos = Inverted(DUP1) + iota
+		stackPayloadLen
+		stackSuccess
 	)
-	pushSigPosAndLen := Code{
+	pushPayloadPosAndLen := Code{
 		stack.ExpectDepth(0),
 		Fn(ADD,
-			PUSH(selectorBytes+sigLenBytes),
-			Fn(CALLDATALOAD, PUSH(sigOffsetPos)),
-		), // sigPos
+			PUSH(selectorBytes+payloadLenBytes),      // 4 + 32
+			Fn(CALLDATALOAD, PUSH(payloadOffsetPos)), // payloadOffset
+		), // payloadPos
 		Fn(CALLDATALOAD,
-			Fn(SUB, sigPosStackVar, PUSH(sigLenBytes)),
-		), // sigLen
+			Fn(SUB, stackPayloadPos, PUSH(payloadLenBytes)),
+		), // payloadLen
 	}
 
 	const (
 		isValidSignatureSig = "isValidSignature(bytes32,bytes)"
 		pubKey              = Label("v || pk")
 		sigCheckJumpDest    = JUMPDEST("isValidSignature")
-		lengthOK            = JUMPDEST("signature length OK")
+		lengthOK            = JUMPDEST("payload length OK")
 	)
 	var (
-		keyLen  = 1 + params.PublicKeySize() // v || pk
-		sigSize = params.SignatureSize()
+		keyLen = 1 + params.PublicKeySize() // v || pk
 	)
 
 	return Code{
@@ -201,21 +200,21 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 
 		// All [specops.Fn] calls above consume the whole stack.
 		JUMPDEST(sigCheckJumpDest), stack.SetDepth(0),
-		pushSigPosAndLen,
-		stack.ExpectDepth(2), // [sigPos, sigLen]
+		pushPayloadPosAndLen,
+		stack.ExpectDepth(2), // [payloadPos, payloadLen]
 
 		// The precompile treats all bytes after the context as the message so
 		// any trailing bytes would act as a prefix to the hash.
 		Fn(JUMPI,
 			PUSH(lengthOK),
 			Fn(EQ,
-				sigLenStackVar,
-				Fn(ADD,
-					PUSH(sigSize+1),
-					Fn(BYTE, // c
+				stackPayloadLen,
+				Fn(ADD, // len(sig || c || ctx)
+					PUSH(params.SignatureSize()+contextLenBytes), // len(sig || c)
+					Fn(BYTE, // c = len(ctx)
 						PUSH0,
 						Fn(CALLDATALOAD,
-							Fn(ADD, PUSH(sigSize), sigPosStackVar),
+							Fn(ADD, stackPayloadPos, PUSH(params.SignatureSize())),
 						),
 					),
 				),
@@ -224,21 +223,21 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 		// else
 		Fn(RETURN, PUSH0, PUSH(32)), // zero, i.e. not the magic value
 
-		JUMPDEST(lengthOK), stack.SetDepth(2), // [sigPos, sigLen]
+		JUMPDEST(lengthOK), stack.SetDepth(2), // [payloadPos, payloadLen]
 		// Precompile input: v || pk || sig || c || context || hash
 		Fn(CODECOPY, PUSH0, PUSH(pubKey), PUSH(keyLen)),
-		Fn(CALLDATACOPY, PUSH(keyLen), sigPosStackVar, sigLenStackVar),
+		Fn(CALLDATACOPY, PUSH(keyLen), stackPayloadPos, stackPayloadLen),
 		Fn(MSTORE,
-			Fn(ADD, PUSH(keyLen), sigLenStackVar),
+			Fn(ADD, PUSH(keyLen), stackPayloadLen),
 			Fn(CALLDATALOAD, PUSH(hashPos)),
 		),
 		Fn(STATICCALL,
 			GAS,
 			PUSH(precompile),
-			PUSH0, Fn(ADD, PUSH(keyLen+32), sigLenStackVar),
+			PUSH0, Fn(ADD, PUSH(keyLen+32), stackPayloadLen),
 			PUSH0, PUSH(32),
 		), // success
-		stack.ExpectDepth(3), // [sigPos, sigLen, success]
+		stack.ExpectDepth(3), // [payloadPos, payloadLen, success]
 
 		// The precompile returns empty output on failure so a missing precompile
 		// fails closed. The returned word is written over `v`, which is never 1.
@@ -250,7 +249,7 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 					PUSHSelector(isValidSignatureSig),
 				),
 				Fn(AND,
-					success,
+					stackSuccess,
 					Fn(AND,
 						Fn(EQ, RETURNDATASIZE, PUSH(32)),
 						Fn(EQ, Fn(MLOAD, PUSH0), PUSH(1)),
