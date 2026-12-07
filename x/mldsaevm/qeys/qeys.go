@@ -227,7 +227,8 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 		// else
 		Fn(RETURN, PUSH0, PUSH(32)), // zero, i.e. not the magic value
 
-		JUMPDEST(lengthOK), stack.SetDepth(2), // [payloadPos, payloadLen]
+		JUMPDEST(lengthOK),
+		stack.SetDepth(2), // Mirrors [stack.ExpectDepth] after respective JUMPI
 		// Precompile input: v || pk || sig || c || context || hash
 		Fn(CODECOPY, PUSH0, PUSH(pubKey), PUSH(keyLen)),
 		Fn(CALLDATACOPY, PUSH(keyLen), stackPayloadPos, stackPayloadLen),
