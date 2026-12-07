@@ -51,6 +51,9 @@ func TestPrecompile(t *testing.T) {
 
 		bad := slices.Clone(input)
 		corruptions := map[string]func(){
+			"empty input": func() {
+				bad = nil
+			},
 			"wrong parameters": func() {
 				other := mldsatest.NotEqual(t, mldsatest.GenParameters, s.Params(), "wrong parameters")
 				bad[0], _ = paramset.Selector(other)
