@@ -36,7 +36,8 @@ import (
 //
 // `isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271
 // magic value if `signature`, as returned by [Signature], is valid over
-// `hash`, otherwise it returns zero. All other calls revert.
+// `hash`, otherwise it returns zero. All other calls revert, as do any call or
+// deployment with non-zero value.
 func InitCode(pk *mldsa.PublicKey, precompile common.Address) ([]byte, error) {
 	init, err := initCode(pk.Parameters(), precompile)
 	if err != nil {
@@ -224,7 +225,8 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 }
 
 // initCode returns the init code without the constructor argument, pk. The
-// constructor reverts if the argument has the wrong length.
+// constructor reverts if the argument has the wrong length or if the call
+// value is non-zero.
 func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error) {
 	rt, err := runtimeCode(params, precompile)
 	if err != nil {
