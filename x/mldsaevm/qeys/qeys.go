@@ -81,7 +81,7 @@ func Signature(p mldsa.Parameters, sig []byte, context string) ([]byte, error) {
 // runtimeCode returns the runtime code, which ends with the parameter-set
 // selector, v, and expects the constructor to append pk.
 func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, error) {
-	variant, ok := paramset.Selector(params)
+	keyType, ok := paramset.Selector(params)
 	if !ok {
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
 	}
@@ -100,15 +100,16 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 	//    4+payloadOffset | payloadLen    | 32
 	// 4+payloadOffset+32 | sig||c||ctx   | payloadLen
 	const (
-		wordBits         = 256
-		wordBytes        = wordBits / 8
-		selectorPos      = 0
-		selectorBytes    = 4
-		hashPos          = selectorPos + selectorBytes
-		hashBytes        = wordBytes
-		payloadOffsetPos = hashPos + hashBytes
-		payloadLenBytes  = wordBytes
-		contextLenBytes  = 1
+		wordBits              = 256
+		wordBytes             = wordBits / 8
+		selectorPos           = 0
+		selectorBytes         = 4
+		hashPos               = selectorPos + selectorBytes
+		hashBytes             = wordBytes
+		payloadOffsetPos      = hashPos + hashBytes
+		payloadLenBytes       = wordBytes
+		contextLenBytes       = 1
+		precompileResultBytes = wordBytes
 	)
 	bits := func(bytes int) int { return 8 * bytes }
 
@@ -130,13 +131,11 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 
 	const (
 		isValidSignatureSig = "isValidSignature(bytes32,bytes)"
-		pubKey              = Label("v || pk")
+		typedKeyPos         = Label("type || pk")
 		sigCheckJumpDest    = JUMPDEST("isValidSignature")
 		lengthOK            = JUMPDEST("payload length OK")
 	)
-	var (
-		keyLen = 1 + params.PublicKeySize() // v || pk
-	)
+	typedKeyLen := 1 + params.PublicKeySize() // type || pk
 
 	return Code{
 		Fn(JUMPI,
@@ -185,42 +184,44 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 
 		JUMPDEST(lengthOK), stack.SetDepth(2), // [payloadPos, payloadLen]
 		// Precompile input: v || pk || sig || c || context || hash
-		Fn(CODECOPY, PUSH0, PUSH(pubKey), PUSH(keyLen)),
-		Fn(CALLDATACOPY, PUSH(keyLen), stackPayloadPos, stackPayloadLen),
+		Fn(CODECOPY, PUSH0, PUSH(typedKeyPos), PUSH(typedKeyLen)),
+		Fn(CALLDATACOPY, PUSH(typedKeyLen), stackPayloadPos, stackPayloadLen),
 		Fn(MSTORE,
-			Fn(ADD, PUSH(keyLen), stackPayloadLen),
+			Fn(ADD, PUSH(typedKeyLen), stackPayloadLen),
 			Fn(CALLDATALOAD, PUSH(hashPos)),
 		),
 		Fn(STATICCALL,
 			GAS,
 			PUSH(precompile),
-			PUSH0, Fn(ADD, PUSH(keyLen+32), stackPayloadLen),
-			PUSH0, PUSH(32),
+			PUSH0, Fn(ADD, PUSH(typedKeyLen+hashBytes), stackPayloadLen), // (len(v || pk) + len(hash)) + len(sig || c || context)
+			PUSH0, PUSH(precompileResultBytes),
 		), // success
 		stack.ExpectDepth(3), // [payloadPos, payloadLen, success]
 
-		// The precompile returns empty output on failure so a missing precompile
-		// fails closed. The returned word is written over `v`, which is never 1.
+		// A missing precompile returns nothing, so this fails closed. Return
+		// data overwrites memory [0,32), which otherwise starts with v ≠ 0, so
+		// it can't be mistaken for 1, the precompile's validity flag.
 		Fn(MSTORE,
 			PUSH0,
 			Fn(MUL,
-				Fn(SHL,
+				Fn(SHL, // magicValue
 					PUSH(wordBits-bits(selectorBytes)),
 					PUSHSelector(isValidSignatureSig),
 				),
-				Fn(AND,
-					stackSuccess,
+				Fn(AND, // 1 iff all true, so MUL keeps or zeroes magicValue
+					stackSuccess, // STATICCALL did not revert
 					Fn(AND,
-						Fn(EQ, RETURNDATASIZE, PUSH(32)),
-						Fn(EQ, Fn(MLOAD, PUSH0), PUSH(1)),
+						Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes)),
+						Fn(EQ, Fn(MLOAD, PUSH0), PUSH(1)), // valid signature per precompile result
 					),
 				),
 			),
 		),
-		Fn(RETURN, PUSH0, PUSH(32)),
+		Fn(RETURN, PUSH0, PUSH(wordBytes)),
 
-		Label(pubKey),
-		Raw{variant},
+		Label(typedKeyPos),
+		Raw{keyType},
+		// Key will be appended.
 	}, nil
 }
 
