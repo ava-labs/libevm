@@ -122,9 +122,51 @@ func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error
 // runtimeCode returns the runtime code, which ends with the parameter-set
 // selector, v, and expects the constructor to append pk.
 func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, error) {
-	v, ok := paramset.Selector(params)
+	variant, ok := paramset.Selector(params)
 	if !ok {
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
+	}
+
+	//   calldata pos | contents    | bytes
+	// -------------- | ----------- | -----
+	//              0 | selector    | 4
+	//
+	// ABI-encoded data starts here so is all offset by selector length of 4
+	//
+	//              4 | hash        | 32
+	//      4+32 = 36 | sigOffset   | 32
+	//
+	// ABI encoding allows other bytes here but standard encoding doesn't
+	//
+	//    4+sigOffset | sigLen      | 32
+	// 4+sigOffset+32 | sig||c||ctx | sigLen
+	const (
+		wordBits      = 256
+		wordBytes     = wordBits / 8
+		selectorPos   = 0
+		selectorBytes = 4
+		hashPos       = selectorPos + selectorBytes
+		hashBytes     = wordBytes
+		sigOffsetPos  = hashPos + hashBytes
+		sigLenBytes   = wordBytes
+	)
+	bits := func(bytes int) int { return 8 * bytes }
+
+	// Stack "variables"
+	const (
+		sigPosStackVar = Inverted(DUP1) + iota
+		sigLenStackVar
+		success
+	)
+	pushSigPosAndLen := Code{
+		stack.ExpectDepth(0),
+		Fn(ADD,
+			PUSH(selectorBytes+sigLenBytes),
+			Fn(CALLDATALOAD, PUSH(sigOffsetPos)),
+		), // sigPos
+		Fn(CALLDATALOAD,
+			Fn(SUB, sigPosStackVar, PUSH(sigLenBytes)),
+		), // sigLen
 	}
 
 	const (
@@ -132,17 +174,10 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 		pubKey              = Label("v || pk")
 		sigCheckJumpDest    = JUMPDEST("isValidSignature")
 		lengthOK            = JUMPDEST("signature length OK")
-		word                = 256
 	)
-	bits := func(bytes int) int { return 8 * bytes }
 	var (
 		keyLen  = 1 + params.PublicKeySize() // v || pk
 		sigSize = params.SignatureSize()
-	)
-	const (
-		sigPos = Inverted(DUP1) + iota
-		sigLen
-		success
 	)
 
 	return Code{
@@ -150,7 +185,7 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 			PUSH(sigCheckJumpDest),
 			Fn(EQ,
 				Fn(SHR,
-					PUSH(word-bits(4)),
+					PUSH(wordBits-bits(selectorBytes)),
 					Fn(CALLDATALOAD, PUSH0),
 				),
 				PUSHSelector(isValidSignatureSig),
@@ -161,26 +196,21 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 
 		// All [specops.Fn] calls above consume the whole stack.
 		JUMPDEST(sigCheckJumpDest), stack.SetDepth(0),
-
-		// Calldata: selector(4) || hash(32) || offset(32) || ...
-		// The `bytes` offset is relative to the end of the selector and points
-		// to the 32-byte length, which is followed by the data.
-		Fn(ADD, PUSH(4+32), Fn(CALLDATALOAD, PUSH(4+32))), // sigPos
-		Fn(CALLDATALOAD, Fn(SUB, sigPos, PUSH(32))),       // sigLen
-		stack.ExpectDepth(2),                              // [sigPos, sigLen]
+		pushSigPosAndLen,
+		stack.ExpectDepth(2), // [sigPos, sigLen]
 
 		// The precompile treats all bytes after the context as the message so
 		// any trailing bytes would act as a prefix to the hash.
 		Fn(JUMPI,
 			PUSH(lengthOK),
 			Fn(EQ,
-				sigLen,
+				sigLenStackVar,
 				Fn(ADD,
 					PUSH(sigSize+1),
 					Fn(BYTE, // c
 						PUSH0,
 						Fn(CALLDATALOAD,
-							Fn(ADD, PUSH(sigSize), sigPos),
+							Fn(ADD, PUSH(sigSize), sigPosStackVar),
 						),
 					),
 				),
@@ -192,15 +222,15 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 		JUMPDEST(lengthOK), stack.SetDepth(2), // [sigPos, sigLen]
 		// Precompile input: v || pk || sig || c || context || hash
 		Fn(CODECOPY, PUSH0, PUSH(pubKey), PUSH(keyLen)),
-		Fn(CALLDATACOPY, PUSH(keyLen), sigPos, sigLen),
+		Fn(CALLDATACOPY, PUSH(keyLen), sigPosStackVar, sigLenStackVar),
 		Fn(MSTORE,
-			Fn(ADD, PUSH(keyLen), sigLen),
-			Fn(CALLDATALOAD, PUSH(4)),
+			Fn(ADD, PUSH(keyLen), sigLenStackVar),
+			Fn(CALLDATALOAD, PUSH(hashPos)),
 		),
 		Fn(STATICCALL,
 			GAS,
 			PUSH(precompile),
-			PUSH0, Fn(ADD, PUSH(keyLen+32), sigLen),
+			PUSH0, Fn(ADD, PUSH(keyLen+32), sigLenStackVar),
 			PUSH0, PUSH(32),
 		), // success
 		stack.ExpectDepth(3), // [sigPos, sigLen, success]
@@ -211,7 +241,7 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 			PUSH0,
 			Fn(MUL,
 				Fn(SHL,
-					PUSH(word-bits(4)),
+					PUSH(wordBits-bits(selectorBytes)),
 					PUSHSelector(isValidSignatureSig),
 				),
 				Fn(AND,
@@ -226,6 +256,6 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 		Fn(RETURN, PUSH0, PUSH(32)),
 
 		Label(pubKey),
-		Raw{v},
+		Raw{variant},
 	}, nil
 }
