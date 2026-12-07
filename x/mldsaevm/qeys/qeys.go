@@ -195,11 +195,12 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 				),
 			),
 		),
+		stack.ExpectDepth(0), // JUMPI consumes everything
 		// else
 		Fn(REVERT, PUSH0, PUSH0),
 
-		// All [specops.Fn] calls above consume the whole stack.
-		JUMPDEST(sigCheckJumpDest), stack.SetDepth(0),
+		JUMPDEST(sigCheckJumpDest),
+		stack.SetDepth(0), // Mirrors [stack.ExpectDepth] after respective JUMPI
 		pushPayloadPosAndLen,
 		stack.ExpectDepth(2), // [payloadPos, payloadLen]
 
@@ -220,6 +221,7 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 				),
 			),
 		),
+		stack.ExpectDepth(2), // JUMPI pushes and pops the same number
 		// else
 		Fn(RETURN, PUSH0, PUSH(32)), // zero, i.e. not the magic value
 
