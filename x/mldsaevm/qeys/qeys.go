@@ -106,10 +106,12 @@ func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error
 				),
 			),
 		),
+		stack.ExpectDepth(0), // JUMPI consumes everything
 		// else
 		Fn(REVERT, PUSH0, PUSH0),
 
-		JUMPDEST(deploy), stack.SetDepth(0),
+		JUMPDEST(deploy),
+		stack.SetDepth(0), // Mirrors [stack.ExpectDepth] after respective JUMPI
 		Fn(CODECOPY, PUSH0, PUSH(runtimeStart), PUSH(n)),
 		Fn(RETURN, PUSH0, PUSH(n)),
 
