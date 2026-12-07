@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package erc1271
+package qeys
 
 import (
 	"crypto/mldsa"
@@ -29,11 +29,10 @@ import (
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 )
 
-// InitCode returns the init code of an ERC-1271 contract that verifies ML-DSA
-// signatures by pk, by calling the
-// [github.com/ava-labs/libevm/x/mldsaevm.Precompile] at the specified address.
-// The public key is stored in the contract's own code, coupling the contract's
-// address to a single key.
+// InitCode returns the init code of a Qey that verifies ML-DSA signatures by
+// pk, by calling the [github.com/ava-labs/libevm/x/mldsaevm.Precompile] at the
+// specified address. The public key is stored in the Qey's own code, coupling
+// the Qey's address to a single public key.
 //
 // `isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271
 // magic value if `signature`, as returned by [Signature], is valid over

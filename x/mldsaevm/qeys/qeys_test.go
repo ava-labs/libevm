@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package erc1271_test
+package qeys_test
 
 import (
 	"slices"
@@ -34,7 +34,7 @@ import (
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 
-	. "github.com/ava-labs/libevm/x/mldsaevm/erc1271"
+	. "github.com/ava-labs/libevm/x/mldsaevm/qeys"
 )
 
 var precompileAddr = common.BytesToAddress([]byte("ML-DSA precompile"))
@@ -105,15 +105,15 @@ func magicWord() []byte {
 	return []byte{0x16, 0x26, 0xba, 0x7e, 31: 0}
 }
 
-func TestERC1271(t *testing.T) {
-	rapid.Check(t, erc1271Prop(t))
+func TestQey(t *testing.T) {
+	rapid.Check(t, qeyProp(t))
 }
 
-func FuzzERC1271(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(erc1271Prop(f)))
+func FuzzQey(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(qeyProp(f)))
 }
 
-func erc1271Prop(t testing.TB) func(*rapid.T) {
+func qeyProp(t testing.TB) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -172,18 +172,18 @@ func erc1271Prop(t testing.TB) func(*rapid.T) {
 	}
 }
 
-// TestERC1271TrailingBytes demonstrates why the ERC-1271 contract MUST check
+// TestQeyTrailingBytes demonstrates why a Qey MUST check
 // the length of the signature: the precompile treats trailing bytes as a
 // prefix of the hash.
-func TestERC1271TrailingBytes(t *testing.T) {
-	rapid.Check(t, erc1271TrailingBytesProp(t))
+func TestQeyTrailingBytes(t *testing.T) {
+	rapid.Check(t, qeyTrailingBytesProp(t))
 }
 
-func FuzzERC1271TrailingBytes(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(erc1271TrailingBytesProp(f)))
+func FuzzQeyTrailingBytes(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(qeyTrailingBytesProp(f)))
 }
 
-func erc1271TrailingBytesProp(t testing.TB) func(*rapid.T) {
+func qeyTrailingBytesProp(t testing.TB) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -198,7 +198,7 @@ func erc1271TrailingBytesProp(t testing.TB) func(*rapid.T) {
 		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
 		sig = append(sig, prefix...)
 
-		// The input that the contract would build without a length check.
+		// The input that a Qey would build without a length check.
 		v, _ := paramset.Selector(s.Params())
 		input := slices.Concat([]byte{v}, s.SK.PublicKey().Bytes(), sig, hash[:])
 		got, err := mldsaevm.Precompile{}.Run(input)
@@ -216,15 +216,15 @@ func erc1271TrailingBytesProp(t testing.TB) func(*rapid.T) {
 	}
 }
 
-func TestERC1271Constructor(t *testing.T) {
-	rapid.Check(t, erc1271ConstructorProp(t))
+func TestQeyConstructor(t *testing.T) {
+	rapid.Check(t, qeyConstructorProp(t))
 }
 
-func FuzzERC1271Constructor(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(erc1271ConstructorProp(f)))
+func FuzzQeyConstructor(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(qeyConstructorProp(f)))
 }
 
-func erc1271ConstructorProp(t testing.TB) func(*rapid.T) {
+func qeyConstructorProp(t testing.TB) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -256,7 +256,7 @@ func erc1271ConstructorProp(t testing.TB) func(*rapid.T) {
 	}
 }
 
-func TestERC1271WrongSelector(t *testing.T) {
+func TestQeyWrongSelector(t *testing.T) {
 	evm := newEVM(t)
 	for _, params := range paramset.All() {
 		data, err := InitCode(mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
@@ -270,7 +270,7 @@ func TestERC1271WrongSelector(t *testing.T) {
 	}
 }
 
-func TestERC1271NonZeroValue(t *testing.T) {
+func TestQeyNonZeroValue(t *testing.T) {
 	evm := newEVM(t)
 	value := uint256.NewInt(1)
 
@@ -302,7 +302,7 @@ func TestERC1271NonZeroValue(t *testing.T) {
 	}
 }
 
-func TestERC1271MissingPrecompile(t *testing.T) {
+func TestQeyMissingPrecompile(t *testing.T) {
 	evm := newEVM(t)
 	missing := common.BytesToAddress([]byte("no precompile here"))
 
