@@ -60,9 +60,7 @@ func (Precompile) Run(input []byte) ([]byte, error) {
 	if !verify(input) {
 		return nil, nil
 	}
-	out := make([]byte, 32)
-	out[31] = 1
-	return out, nil
+	return []byte{31: 1}, nil
 }
 
 // verify returns whether input, as described by [Precompile], encodes a valid
