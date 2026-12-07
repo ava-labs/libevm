@@ -5,21 +5,21 @@ Post-quantum signature verification for EVM accounts, using ML-DSA ([FIPS 204](h
 The package has two parts:
 
 1. [`Precompile`](./precompile.go): a stateless precompile that verifies an ML-DSA signature; and
-2. [`erc1271`](./erc1271): an [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) contract that acts as a signer for a single ML-DSA public key.
+2. [`qeys`](./qeys): the Qey Verifier (Qey), an [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) contract that verifies signatures by a single ML-DSA public key.
 
-Each deployment of the ERC-1271 contract holds exactly one public key in its own code. Anything that accepts ERC-1271 signatures, such as a Safe, can then use the contract's address as a post-quantum signer: `isValidSignature(hash, signature)` verifies `signature` against the embedded key using the precompile.
+Each Qey holds exactly one public key in its own code. Anything that accepts ERC-1271 signatures, such as a Safe, can then use the Qey's address as a post-quantum signer: `isValidSignature(hash, signature)` verifies `signature` against the embedded public key using the precompile.
 
 ## Benefits
 
 ### No public key in transactions
 
-ML-DSA public keys are large: 1312, 1952, or 2592 bytes, each more than half the size of the respective signature. Because the key lives in the contract's code, transactions carry only the signature, which keeps them, and therefore blocks, smaller. It also avoids paying for the key as calldata (~21k–41k gas per verification) or reading it from storage.
+ML-DSA public keys are large: 1312, 1952, or 2592 bytes, each more than half the size of the respective signature. Because the public key lives in the Qey's code, transactions carry only the signature, which keeps them, and therefore blocks, smaller. It also avoids paying for the public key as calldata (~21k–41k gas per verification) or reading it from storage.
 
 ### One address, one public key
 
-The deployed code is immutable, so the public key is fixed for the lifetime of the address and the address is a commitment to the key.
+The deployed code is immutable, so the public key is fixed for the lifetime of the address and the address is a commitment to the public key.
 
-This matters to anything that identifies a signer by its address. For example, [a Safe checks a contract signature](https://docs.safe.global/advanced/smart-account-signatures#contract-signature-eip-1271) by calling `isValidSignature()` on the owner address specified in the signature. If the verifying contract instead accepted the public key as part of the signature, then *any* key could be supplied and the Safe would additionally need, say, a [Guard](https://docs.safe.global/advanced/smart-account-guards) to check that the key belongs to an authorised owner. With the key in the contract's code, adding the contract's address as an owner authorises exactly one key.
+This matters to anything that identifies a signer by its address. For example, [a Safe checks a contract signature](https://docs.safe.global/advanced/smart-account-signatures#contract-signature-eip-1271) by calling `isValidSignature()` on the owner address specified in the signature. If a Qey instead accepted the public key as part of the signature, then *any* public key could be supplied and the Safe would additionally need, say, a [Guard](https://docs.safe.global/advanced/smart-account-guards) to check that the public key belongs to an authorised owner. With the public key in the Qey's code, adding the Qey's address as an owner authorises exactly one public key.
 
 ## Precompile
 
@@ -39,14 +39,14 @@ Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty
 > [!NOTE]
 > Gas pricing and the precompile address are yet to be determined.
 
-## ERC-1271 contract
+## Qeys
 
-The contract is written in [SpecOps](https://github.com/arr4n/specops), compiled by `erc1271.InitCode()`, and tested against a production EVM implementation.
+A Qey is written in [SpecOps](https://github.com/arr4n/specops), compiled by `qeys.InitCode()`, and tested against a production EVM implementation.
 
-`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded key, otherwise zero. `signature` MUST be exactly `sig || c || context`, as built by `erc1271.Signature()`; any other length is rejected.
+`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly `sig || c || context`, as built by `qeys.Signature()`; any other length is rejected.
 
 > [!NOTE]
-> Safe v1.5.0 calls `isValidSignature(bytes32,bytes)`, which this contract implements. Safe v1.3.0 and v1.4.1 instead call the legacy `isValidSignature(bytes,bytes)`, which is not (yet) supported.
+> Safe v1.5.0 calls `isValidSignature(bytes32,bytes)`, which a Qey implements. Safe v1.3.0 and v1.4.1 instead call the legacy `isValidSignature(bytes,bytes)`, which is not (yet) supported.
 
 ## Usage
 
@@ -55,11 +55,11 @@ import (
 	"crypto/mldsa"
 
 	"github.com/ava-labs/libevm/core/types"
-	"github.com/ava-labs/libevm/x/mldsaevm/erc1271"
+	"github.com/ava-labs/libevm/x/mldsaevm/qeys"
 )
 
 // Deployment
-initCode, err := erc1271.InitCode(sk.PublicKey(), precompileAddress)
+initCode, err := qeys.InitCode(sk.PublicKey(), precompileAddress)
 tx := types.NewTx(&types.DynamicFeeTx{
 	To:   nil, // contract deployment
 	Data: initCode,
@@ -68,5 +68,5 @@ tx := types.NewTx(&types.DynamicFeeTx{
 
 // Signing; the message MUST be the hash passed to isValidSignature()
 sig, err := sk.Sign(nil, hash[:], &mldsa.Options{Context: context})
-signature, err := erc1271.Signature(sk.PublicKey().Parameters(), sig, context)
+signature, err := qeys.Signature(sk.PublicKey().Parameters(), sig, context)
 ```
