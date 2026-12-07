@@ -29,8 +29,7 @@ import (
 const maxContextLength = 255
 
 // Precompile is a stateless EVM precompile that verifies ML-DSA signatures.
-// It implements the go-ethereum `vm.PrecompiledContract` interface, and its
-// equivalent in libevm.
+// It implements the libevm `vm.PrecompiledContract` interface.
 //
 // Input is the concatenation of:
 //

@@ -41,7 +41,7 @@ import (
 var precompileAddr = common.BytesToAddress([]byte("ML-DSA precompile"))
 
 func init() {
-	// TODO(arr4n): this is a hack to inject the precompile into geth.
+	// TODO(arr4n): this is a hack to inject the precompile.
 	vm.PrecompiledContractsCancun[precompileAddr] = mldsaevm.Precompile{}
 }
 
