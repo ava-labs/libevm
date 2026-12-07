@@ -43,7 +43,6 @@ var GenParameters = rapid.SampledFrom(Parameters())
 type Signed struct {
 	Params  mldsa.Parameters
 	SK      *mldsa.PrivateKey
-	PK      *mldsa.PublicKey
 	Sig     []byte
 	Context string
 	Msg     []byte
@@ -60,7 +59,6 @@ func DrawSigned(t *rapid.T, genMsg *rapid.Generator[[]byte]) Signed {
 	s := Signed{
 		Params:  params,
 		SK:      sk,
-		PK:      sk.PublicKey(),
 		Context: rapid.StringN(0, maxContextLength, maxContextLength).Draw(t, "context"),
 		Msg:     genMsg.Draw(t, "message"),
 	}
