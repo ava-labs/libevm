@@ -56,7 +56,7 @@ func DrawSigned(t *rapid.T, genMsg *rapid.Generator[[]byte]) Signed {
 	// Fuzzing requires determinism for reproducible coverage.
 	seed := rapid.SliceOfN(rapid.Byte(), mldsa.PrivateKeySize, mldsa.PrivateKeySize).Draw(t, "seed")
 	sk, err := mldsa.NewPrivateKey(params, seed)
-	require.NoError(t, err, "NewPrivateKey()")
+	require.NoErrorf(t, err, "mldsa.NewPrivateKey(%s, ...)", params)
 
 	s := Signed{
 		SK:      sk,
@@ -64,7 +64,7 @@ func DrawSigned(t *rapid.T, genMsg *rapid.Generator[[]byte]) Signed {
 		Msg:     genMsg.Draw(t, "message"),
 	}
 	s.Sig, err = sk.SignDeterministic(s.Msg, &mldsa.Options{Context: s.Context})
-	require.NoError(t, err, "SignDeterministic()")
+	require.NoErrorf(t, err, "%T.SignDeterministic(...)", sk)
 	return s
 }
 
@@ -77,6 +77,6 @@ func NotEqual[T comparable](t *rapid.T, gen *rapid.Generator[T], not T, label st
 func MustKey(t *testing.T, params mldsa.Parameters) *mldsa.PrivateKey {
 	t.Helper()
 	sk, err := mldsa.GenerateKey(params)
-	require.NoError(t, err)
+	require.NoErrorf(t, err, "mldsa.GenerateKey(%s)", params)
 	return sk
 }

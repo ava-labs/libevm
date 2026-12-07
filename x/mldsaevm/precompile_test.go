@@ -34,13 +34,13 @@ func TestPrecompile(t *testing.T) {
 		s := mldsatest.DrawSigned(t, rapid.SliceOf(rapid.Byte()))
 
 		input, err := Input(s.SK.PublicKey(), s.Sig, s.Context, s.Msg)
-		require.NoError(t, err, "Input()")
+		require.NoErrorf(t, err, "Input(%s public key, ...)", s.Params())
 
 		valid := make([]byte, 32)
 		valid[31] = 1
 		got, err := Precompile{}.Run(input)
-		require.NoError(t, err)
-		require.Equal(t, valid, got, "Run() with valid signature")
+		require.NoErrorf(t, err, "%T.Run(<valid input>)", Precompile{})
+		require.Equalf(t, valid, got, "%T.Run(<valid input>)", Precompile{})
 
 		offsets := struct{ pub, sig, c, context, msg int }{
 			pub: 1,
@@ -51,28 +51,36 @@ func TestPrecompile(t *testing.T) {
 		offsets.msg = offsets.context + len(s.Context)
 
 		bad := slices.Clone(input)
-		switch rapid.IntRange(0, 5).Draw(t, "unhappy path") {
-		case 0:
+		unhappy := rapid.SampledFrom([]string{
+			"wrong parameters",
+			"invalid selector",
+			"tampered signature",
+			"truncated",
+			"wrong context length",
+			"message suffix",
+		}).Draw(t, "unhappy path")
+		switch unhappy {
+		case "wrong parameters":
 			other := mldsatest.NotEqual(t, mldsatest.GenParameters, s.Params(), "wrong parameters")
 			bad[0], _ = selector.Of(other)
-		case 1:
+		case "invalid selector":
 			bad[0] = mldsatest.NotEqual(t, rapid.Byte(), input[0], "invalid selector")
-		case 2:
+		case "tampered signature":
 			i := rapid.IntRange(offsets.sig, offsets.c-1).Draw(t, "tampered signature byte")
 			bad[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
-		case 3:
+		case "truncated":
 			// Excludes the last byte of the message as that may be a valid
 			// truncation of an empty message.
 			bad = bad[:rapid.IntRange(0, offsets.msg-1).Draw(t, "truncate")]
-		case 4:
+		case "wrong context length":
 			c := mldsatest.NotEqual(t, rapid.Byte(), byte(len(s.Context)), "wrong context length")
 			bad[offsets.c] = c
-		case 5:
+		case "message suffix":
 			extra := rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "message suffix")
 			bad = append(bad, extra...)
 		}
 		got, err = Precompile{}.Run(bad)
-		require.NoError(t, err)
-		require.Empty(t, got, "Run() with invalid input")
+		require.NoErrorf(t, err, "%T.Run(<%s>)", Precompile{}, unhappy)
+		require.Emptyf(t, got, "%T.Run(<%s>)", Precompile{}, unhappy)
 	})
 }

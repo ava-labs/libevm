@@ -47,7 +47,7 @@ func init() {
 
 func newEVM(t require.TestingT) *vm.EVM {
 	sdb, err := state.New(common.Hash{}, state.NewDatabase(rawdb.NewMemoryDatabase()), nil)
-	require.NoError(t, err, "state.New()")
+	require.NoError(t, err, "state.New(...)")
 
 	cfg := params.MergedTestChainConfig
 	block := vm.BlockContext{
@@ -95,7 +95,7 @@ func init() {
 
 func isValidSignature(t require.TestingT, evm *vm.EVM, contract common.Address, hash common.Hash, sig []byte) ([]byte, uint64, error) {
 	args, err := isValidSignatureABI.Inputs.Pack(hash, sig)
-	require.NoError(t, err, "Pack()")
+	require.NoErrorf(t, err, "%T.Inputs.Pack(hash, signature)", isValidSignatureABI)
 	const gas = 30e6
 	ret, left, err := evm.StaticCall(caller, contract, slices.Concat(isValidSignatureABI.ID, args), gas)
 	return ret, gas - left, err
@@ -118,45 +118,52 @@ func TestERC1271(t *testing.T) {
 		hash := common.BytesToHash(s.Msg)
 
 		data, err := InitCode(s.SK.PublicKey(), precompileAddr)
-		require.NoError(t, err, "InitCode()")
+		require.NoErrorf(t, err, "InitCode(%s public key, ...)", s.Params())
 		addr, err := deploy(t, evm, data)
-		require.NoError(t, err, "deploy")
+		require.NoError(t, err, "deploying InitCode() output")
 
 		wantHash, err := CodeHash(s.SK.PublicKey(), precompileAddr)
-		require.NoError(t, err, "CodeHash()")
-		require.Equal(t, wantHash, evm.StateDB.GetCodeHash(addr), "CodeHash()")
+		require.NoErrorf(t, err, "CodeHash(%s public key, ...)", s.Params())
+		require.Equal(t, wantHash, evm.StateDB.GetCodeHash(addr), "CodeHash() vs hash of deployed code")
 
 		code := evm.StateDB.GetCode(addr)
 		v, _ := selector.Of(s.Params())
-		require.Equal(t, slices.Concat([]byte{v}, s.SK.PublicKey().Bytes()), code[len(code)-1-s.Params().PublicKeySize():], "deployed code suffix")
+		require.Equal(t, slices.Concat([]byte{v}, s.SK.PublicKey().Bytes()), code[len(code)-1-s.Params().PublicKeySize():], "deployed code suffix; want selector || public key")
 
 		sig, err := Signature(s.Params(), s.Sig, s.Context)
-		require.NoError(t, err, "Signature()")
+		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
 
 		ret, gas, err := isValidSignature(t, evm, addr, hash, sig)
-		require.NoError(t, err, "isValidSignature()")
-		require.Equal(t, magicWord(), ret, "isValidSignature() with valid signature")
+		require.NoError(t, err, "isValidSignature(<valid signature>)")
+		require.Equal(t, magicWord(), ret, "isValidSignature(<valid signature>)")
 		t.Logf("%s isValidSignature() gas: %d", s.Params(), gas)
 
 		zero := make([]byte, 32)
-		switch rapid.IntRange(0, 4).Draw(t, "unhappy path") {
-		case 0:
+		unhappy := rapid.SampledFrom([]string{
+			"wrong hash",
+			"tampered signature",
+			"wrong context length",
+			"trailing bytes",
+			"truncated",
+		}).Draw(t, "unhappy path")
+		switch unhappy {
+		case "wrong hash":
 			hash = common.Hash(mldsatest.NotEqual(t, rapid.Custom(func(t *rapid.T) common.Hash {
 				return common.BytesToHash(rapid.SliceOfN(rapid.Byte(), 32, 32).Draw(t, "h"))
 			}), hash, "wrong hash"))
-		case 1:
+		case "tampered signature":
 			i := rapid.IntRange(0, len(s.Sig)-1).Draw(t, "tampered signature byte")
 			sig[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
-		case 2:
+		case "wrong context length":
 			sig[len(s.Sig)] = mldsatest.NotEqual(t, rapid.Byte(), byte(len(s.Context)), "wrong context length")
-		case 3:
+		case "trailing bytes":
 			sig = append(sig, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "trailing bytes")...)
-		case 4:
+		case "truncated":
 			sig = sig[:rapid.IntRange(0, len(sig)-1).Draw(t, "truncate")]
 		}
 		ret, _, err = isValidSignature(t, evm, addr, hash, sig)
-		require.NoError(t, err, "isValidSignature()")
-		require.Equal(t, zero, ret, "isValidSignature() with invalid signature")
+		require.NoErrorf(t, err, "isValidSignature(<%s>)", unhappy)
+		require.Equalf(t, zero, ret, "isValidSignature(<%s>)", unhappy)
 	})
 }
 
@@ -175,24 +182,24 @@ func TestERC1271TrailingBytes(t *testing.T) {
 		prefix, hash := s.Msg[:len(s.Msg)-32], common.BytesToHash(s.Msg[len(s.Msg)-32:])
 
 		sig, err := Signature(s.Params(), s.Sig, s.Context)
-		require.NoError(t, err, "Signature()")
+		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
 		sig = append(sig, prefix...)
 
 		// The input that the contract would build without a length check.
 		v, _ := selector.Of(s.Params())
 		input := slices.Concat([]byte{v}, s.SK.PublicKey().Bytes(), sig, hash[:])
 		got, err := mldsaevm.Precompile{}.Run(input)
-		require.NoError(t, err)
-		require.NotEmpty(t, got, "precompile accepts trailing bytes as message prefix")
+		require.NoErrorf(t, err, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
+		require.NotEmptyf(t, got, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
 
 		data, err := InitCode(s.SK.PublicKey(), precompileAddr)
-		require.NoError(t, err, "InitCode()")
+		require.NoErrorf(t, err, "InitCode(%s public key, ...)", s.Params())
 		addr, err := deploy(t, evm, data)
-		require.NoError(t, err, "deploy")
+		require.NoError(t, err, "deploying InitCode() output")
 
 		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
-		require.NoError(t, err, "isValidSignature()")
-		require.Equal(t, make([]byte, 32), ret, "isValidSignature() with trailing bytes")
+		require.NoError(t, err, "isValidSignature(<trailing bytes>)")
+		require.Equal(t, make([]byte, 32), ret, "isValidSignature(<trailing bytes>)")
 	})
 }
 
@@ -206,21 +213,26 @@ func TestERC1271Constructor(t *testing.T) {
 		s := mldsatest.DrawSigned(t, rapid.Just([]byte{}))
 		params := s.Params()
 		init, err := InitCode(s.SK.PublicKey(), precompileAddr)
-		require.NoError(t, err, "InitCode()")
+		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
 		arg := s.SK.PublicKey().Bytes()
 		init = init[:len(init)-len(arg)]
 
-		switch rapid.IntRange(0, 2).Draw(t, "unhappy path") {
-		case 0:
+		unhappy := rapid.SampledFrom([]string{
+			"truncated",
+			"extra bytes",
+			"other parameters' length",
+		}).Draw(t, "unhappy path")
+		switch unhappy {
+		case "truncated":
 			arg = arg[:rapid.IntRange(0, len(arg)-1).Draw(t, "truncate")]
-		case 1:
+		case "extra bytes":
 			arg = append(arg, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "extra")...)
-		case 2:
+		case "other parameters' length":
 			other := mldsatest.NotEqual(t, mldsatest.GenParameters, params, "other parameters")
 			arg = make([]byte, other.PublicKeySize())
 		}
 		_, err = deploy(t, evm, slices.Concat(init, arg))
-		require.ErrorIs(t, err, vm.ErrExecutionReverted)
+		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "deploying %s init code with public key of %s", params, unhappy)
 	})
 }
 
@@ -228,12 +240,13 @@ func TestERC1271WrongSelector(t *testing.T) {
 	evm := newEVM(t)
 	for _, params := range mldsatest.Parameters() {
 		data, err := InitCode(mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
-		require.NoError(t, err)
+		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
 		addr, err := deploy(t, evm, data)
-		require.NoError(t, err)
+		require.NoError(t, err, "deploying InitCode() output")
 
-		_, _, err = evm.StaticCall(caller, addr, []byte{0xde, 0xad, 0xbe, 0xef}, 1e6)
-		require.ErrorIs(t, err, vm.ErrExecutionReverted)
+		calldata := []byte{0xde, 0xad, 0xbe, 0xef}
+		_, _, err = evm.StaticCall(caller, addr, calldata, 1e6)
+		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.StaticCall(..., %#x, ...)", evm, calldata)
 	}
 }
 
@@ -244,18 +257,18 @@ func TestERC1271MissingPrecompile(t *testing.T) {
 	for _, params := range mldsatest.Parameters() {
 		sk := mldsatest.MustKey(t, params)
 		data, err := InitCode(sk.PublicKey(), missing)
-		require.NoError(t, err)
+		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
 		addr, err := deploy(t, evm, data)
-		require.NoError(t, err)
+		require.NoError(t, err, "deploying InitCode() output")
 
 		var hash common.Hash
 		raw, err := sk.Sign(nil, hash[:], nil)
-		require.NoError(t, err)
+		require.NoErrorf(t, err, "%T.Sign(...)", sk)
 		sig, err := Signature(params, raw, "")
-		require.NoError(t, err)
+		require.NoErrorf(t, err, "Signature(%s, ...)", params)
 
 		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
-		require.NoError(t, err)
-		require.Equal(t, make([]byte, 32), ret, "fails closed")
+		require.NoError(t, err, "isValidSignature() with missing precompile")
+		require.Equal(t, make([]byte, 32), ret, "isValidSignature() with missing precompile")
 	}
 }
