@@ -45,7 +45,7 @@ const maxContextLength = 255
 // and no error is ever returned. Empty output on failure means that a call to
 // an address without the precompile fails closed.
 //
-// See [PrecompileInput] for building input.
+// See [Input] for building input.
 type Precompile struct{}
 
 var bySelector = map[byte]mldsa.Parameters{
@@ -113,9 +113,9 @@ func verify(input []byte) bool {
 	return mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: string(context)}) == nil
 }
 
-// PrecompileInput returns input for [Precompile] that verifies sig as a
+// Input returns input for [Precompile] that verifies sig as a
 // signature over msg, with the context string, by pk.
-func PrecompileInput(pk *mldsa.PublicKey, sig []byte, context string, msg []byte) ([]byte, error) {
+func Input(pk *mldsa.PublicKey, sig []byte, context string, msg []byte) ([]byte, error) {
 	params := pk.Parameters()
 	sel, ok := selector(params)
 	if !ok {
