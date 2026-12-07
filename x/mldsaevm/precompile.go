@@ -86,13 +86,13 @@ func verify(input []byte) bool {
 	if len(input) < c {
 		return false
 	}
-	context, msg := input[:c], input[c:]
+	context, msg := string(input[:c]), input[c:]
 
 	pk, err := mldsa.NewPublicKey(params, pub)
 	if err != nil {
 		return false
 	}
-	return mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: string(context)}) == nil
+	return mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context}) == nil
 }
 
 // Input returns input for [Precompile] that verifies sig as a
