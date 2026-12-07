@@ -29,51 +29,6 @@ import (
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 )
 
-// InitCode returns the init code of a Qey that verifies ML-DSA signatures by
-// pk, by calling the [github.com/ava-labs/libevm/x/mldsaevm.Precompile] at the
-// specified address. The public key is stored in the Qey's own code, coupling
-// the Qey's address to a single public key.
-//
-// `isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271
-// magic value if `signature`, as returned by [Signature], is valid over
-// `hash`, otherwise it returns zero. All other calls revert, as do any call or
-// deployment with non-zero value.
-func InitCode(pk *mldsa.PublicKey, precompile common.Address) ([]byte, error) {
-	return initCode(pk, precompile)
-}
-
-// CodeHash returns the hash of the code deployed by [InitCode] with the same
-// arguments.
-func CodeHash(pk *mldsa.PublicKey, precompile common.Address) (common.Hash, error) {
-	rt, err := runtimeCode(pk, precompile)
-	if err != nil {
-		return common.Hash{}, err
-	}
-	runtime, err := rt.Compile()
-	if err != nil {
-		return common.Hash{}, err
-	}
-	return crypto.Keccak256Hash(runtime), nil
-}
-
-// Signature returns the `signature` argument for `isValidSignature()`,
-// which is the concatenation of:
-//
-//   - s bytes: the signature, where s is [mldsa.Parameters.SignatureSize];
-//   - 1 byte: c, the length of the context string; and
-//   - c bytes: the context string.
-//
-// The message signed MUST be the `bytes32` hash argument.
-func Signature(p mldsa.Parameters, sig []byte, context string) ([]byte, error) {
-	if n := p.SignatureSize(); len(sig) != n {
-		return nil, fmt.Errorf("%s signature of length %d; MUST be %d", p, len(sig), n)
-	}
-	if n := len(context); n > 255 {
-		return nil, fmt.Errorf("context of length %d exceeds FIPS 204 maximum of 255", n)
-	}
-	return slices.Concat(sig, []byte{byte(len(context))}, []byte(context)), nil
-}
-
 // runtimeCode returns the runtime code, which ends with v || pk.
 func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 	params := pk.Parameters()
@@ -221,10 +176,16 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 	}, nil
 }
 
-// initCode returns the init code, which ends with pk. The constructor reverts
-// if the code size is unexpected, which can only happen if a public key of the
-// wrong length replaces pk, or if the call value is non-zero.
-func initCode(pk *mldsa.PublicKey, precompile common.Address) ([]byte, error) {
+// InitCode returns the init code of a Qey that verifies ML-DSA signatures by
+// pk, by calling the [github.com/ava-labs/libevm/x/mldsaevm.Precompile] at the
+// specified address. The public key is stored in the Qey's own code, coupling
+// the Qey's address to a single public key.
+//
+// `isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271
+// magic value if `signature`, as returned by [Signature], is valid over
+// `hash`, otherwise it returns zero. All other calls revert, as do any call or
+// deployment with non-zero value.
+func InitCode(pk *mldsa.PublicKey, precompile common.Address) ([]byte, error) {
 	rt, err := runtimeCode(pk, precompile)
 	if err != nil {
 		return nil, err
@@ -265,4 +226,36 @@ func initCode(pk *mldsa.PublicKey, precompile common.Address) ([]byte, error) {
 		Raw(runtime),
 	}
 	return init.Compile()
+}
+
+// CodeHash returns the hash of the code deployed by [InitCode] with the same
+// arguments.
+func CodeHash(pk *mldsa.PublicKey, precompile common.Address) (common.Hash, error) {
+	rt, err := runtimeCode(pk, precompile)
+	if err != nil {
+		return common.Hash{}, err
+	}
+	runtime, err := rt.Compile()
+	if err != nil {
+		return common.Hash{}, err
+	}
+	return crypto.Keccak256Hash(runtime), nil
+}
+
+// Signature returns the `signature` argument for `isValidSignature()`,
+// which is the concatenation of:
+//
+//   - s bytes: the signature, where s is [mldsa.Parameters.SignatureSize];
+//   - 1 byte: c, the length of the context string; and
+//   - c bytes: the context string.
+//
+// The message signed MUST be the `bytes32` hash argument.
+func Signature(p mldsa.Parameters, sig []byte, context string) ([]byte, error) {
+	if n := p.SignatureSize(); len(sig) != n {
+		return nil, fmt.Errorf("%s signature of length %d; MUST be %d", p, len(sig), n)
+	}
+	if n := len(context); n > 255 {
+		return nil, fmt.Errorf("context of length %d exceeds FIPS 204 maximum of 255", n)
+	}
+	return slices.Concat(sig, []byte{byte(len(context))}, []byte(context)), nil
 }
