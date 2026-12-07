@@ -106,12 +106,13 @@ func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error
 				),
 			),
 		),
-		stack.ExpectDepth(0), // JUMPI consumes everything
+		// Every JUMPI is followed by [stack.ExpectDepth], mirrored by
+		// [stack.SetDepth] after the respective JUMPDEST.
+		stack.ExpectDepth(0),
 		// else
 		Fn(REVERT, PUSH0, PUSH0),
 
-		JUMPDEST(deploy),
-		stack.SetDepth(0), // Mirrors [stack.ExpectDepth] after respective JUMPI
+		JUMPDEST(deploy), stack.SetDepth(0),
 		Fn(CODECOPY, PUSH0, PUSH(runtimeStart), PUSH(n)),
 		Fn(RETURN, PUSH0, PUSH(n)),
 
@@ -197,12 +198,11 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 				),
 			),
 		),
-		stack.ExpectDepth(0), // JUMPI consumes everything
+		stack.ExpectDepth(0),
 		// else
 		Fn(REVERT, PUSH0, PUSH0),
 
-		JUMPDEST(sigCheckJumpDest),
-		stack.SetDepth(0), // Mirrors [stack.ExpectDepth] after respective JUMPI
+		JUMPDEST(sigCheckJumpDest), stack.SetDepth(0),
 		pushPayloadPosAndLen,
 		stack.ExpectDepth(2), // [payloadPos, payloadLen]
 
@@ -223,12 +223,11 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 				),
 			),
 		),
-		stack.ExpectDepth(2), // JUMPI pushes and pops the same number
+		stack.ExpectDepth(2), // [payloadPos, payloadLen]
 		// else
 		Fn(RETURN, PUSH0, PUSH(32)), // zero, i.e. not the magic value
 
-		JUMPDEST(lengthOK),
-		stack.SetDepth(2), // Mirrors [stack.ExpectDepth] after respective JUMPI
+		JUMPDEST(lengthOK), stack.SetDepth(2), // [payloadPos, payloadLen]
 		// Precompile input: v || pk || sig || c || context || hash
 		Fn(CODECOPY, PUSH0, PUSH(pubKey), PUSH(keyLen)),
 		Fn(CALLDATACOPY, PUSH(keyLen), stackPayloadPos, stackPayloadLen),
