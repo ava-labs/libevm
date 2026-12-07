@@ -24,8 +24,6 @@ import (
 	. "github.com/arr4n/specops"
 	"github.com/arr4n/specops/stack"
 	"github.com/ethereum/go-ethereum/common"
-
-	"github.com/ava-labs/libevm/x/mldsaevm"
 )
 
 // IsValidSignatureSig is the ERC-1271 function signature.
@@ -35,29 +33,55 @@ const IsValidSignatureSig = "isValidSignature(bytes32,bytes)"
 // by `isValidSignature()` if a signature is valid.
 var MagicValue = [4]byte{0x16, 0x26, 0xba, 0x7e}
 
+// selector returns the byte that selects the parameter set in
+// [github.com/ava-labs/libevm/x/mldsaevm.Precompile] input. It deliberately
+// duplicates [github.com/ava-labs/libevm/x/mldsaevm.Selector] so this package
+// needn't depend on the precompile's module; end-to-end tests detect any
+// divergence.
+func selector(p mldsa.Parameters) (byte, error) {
+	switch p {
+	case mldsa.MLDSA44():
+		return 44, nil
+	case mldsa.MLDSA65():
+		return 65, nil
+	case mldsa.MLDSA87():
+		return 87, nil
+	default:
+		return 0, fmt.Errorf("unsupported ML-DSA parameters %s", p)
+	}
+}
+
 // Signature returns the `signature` argument for `isValidSignature()`,
 // which is the concatenation of:
 //
-//   - s bytes: the signature, where s is the variant's signature size;
+//   - s bytes: the signature, where s is [mldsa.Parameters.SignatureSize];
 //   - 1 byte: c, the length of the context string; and
 //   - c bytes: the context string.
 //
 // The message signed MUST be the `bytes32` hash argument.
-func Signature(v mldsaevm.Variant, sig []byte, context string) ([]byte, error) {
-	return mldsaevm.SignatureWithContext(v, sig, context)
+func Signature(p mldsa.Parameters, sig []byte, context string) ([]byte, error) {
+	if n := p.SignatureSize(); len(sig) != n {
+		return nil, fmt.Errorf("%s signature of length %d; MUST be %d", p, len(sig), n)
+	}
+	if n := len(context); n > 255 {
+		return nil, fmt.Errorf("context of length %d exceeds FIPS 204 maximum of 255", n)
+	}
+	return slices.Concat(sig, []byte{byte(len(context))}, []byte(context)), nil
 }
 
-// RuntimeCode returns the code of an ERC-1271 contract that verifies
-// signatures by calling [mldsaevm.Precompile] at the specified address.
+// RuntimeCode returns the code of an ERC-1271 contract that verifies signatures
+// by calling [github.com/ava-labs/libevm/x/mldsaevm.Precompile] at the
+// specified address.
 //
-// The code ends with `v` and is incomplete as it expects pk to be appended to
-// it, which is performed by the constructor in [InitCode]. Calls to
-// `isValidSignature()` copy `v || pk` from the contract's own code to avoid
-// `SLOAD` or `EXTCODECOPY`, and to couple the contract's address to a single
-// public key.
-func RuntimeCode(v mldsaevm.Variant, precompile common.Address) (Code, error) {
-	if !v.IsValid() {
-		return nil, fmt.Errorf("invalid %T %d", v, v)
+// The code ends with `v`, the parameter-set selector, and is incomplete as it
+// expects pk to be appended to it, which is performed by the constructor in
+// [InitCode]. Calls to `isValidSignature()` copy `v || pk` from the
+// contract's own code to avoid `SLOAD` or `EXTCODECOPY`, and to couple the
+// contract's address to a single public key.
+func RuntimeCode(params mldsa.Parameters, precompile common.Address) (Code, error) {
+	v, err := selector(params)
+	if err != nil {
+		return nil, err
 	}
 
 	const (
@@ -66,7 +90,6 @@ func RuntimeCode(v mldsaevm.Variant, precompile common.Address) (Code, error) {
 		lengthOK         = JUMPDEST("signature length OK")
 	)
 	var (
-		params = v.Parameters()
 		keyLen = 1 + params.PublicKeySize() // v || pk
 		sigLen = params.SignatureSize()
 	)
@@ -130,16 +153,16 @@ func RuntimeCode(v mldsaevm.Variant, precompile common.Address) (Code, error) {
 		Fn(RETURN, PUSH0, PUSH(32)),
 
 		Label(pubKey),
-		Raw{byte(v)},
+		Raw{v},
 	}, nil
 }
 
 // InitCode returns the init code of an ERC-1271 contract as described by
 // [RuntimeCode]. The constructor argument, which MUST be appended to the init
-// code, is a public key of the variant, i.e. [mldsa.PublicKey.Bytes]. The
+// code, is a public key with the parameters, i.e. [mldsa.PublicKey.Bytes]. The
 // constructor reverts if the argument has the wrong length.
-func InitCode(v mldsaevm.Variant, precompile common.Address) ([]byte, error) {
-	rt, err := RuntimeCode(v, precompile)
+func InitCode(params mldsa.Parameters, precompile common.Address) ([]byte, error) {
+	rt, err := RuntimeCode(params, precompile)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +175,7 @@ func InitCode(v mldsaevm.Variant, precompile common.Address) ([]byte, error) {
 		runtimeStart = Label("runtime")
 		deploy       = JUMPDEST("deploy")
 	)
-	n := len(runtime) + v.Parameters().PublicKeySize() // runtime || pk, where runtime ends in v
+	n := len(runtime) + params.PublicKeySize() // runtime || pk, where runtime ends in v
 
 	init := Code{
 		Fn(EQ, CODESIZE, Fn(ADD, PUSH(runtimeStart), PUSH(n))),
@@ -175,11 +198,7 @@ func InitCode(v mldsaevm.Variant, precompile common.Address) ([]byte, error) {
 // DeploymentData returns the init code, as described by [InitCode], with its
 // constructor argument appended.
 func DeploymentData(pk *mldsa.PublicKey, precompile common.Address) ([]byte, error) {
-	v, ok := mldsaevm.VariantOf(pk.Parameters())
-	if !ok {
-		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", pk.Parameters())
-	}
-	init, err := InitCode(v, precompile)
+	init, err := InitCode(pk.Parameters(), precompile)
 	if err != nil {
 		return nil, err
 	}
