@@ -29,8 +29,6 @@ import (
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 )
 
-const isValidSignatureSig = "isValidSignature(bytes32,bytes)"
-
 // InitCode returns the init code of an ERC-1271 contract that verifies ML-DSA
 // signatures by pk, by calling the
 // [github.com/ava-labs/libevm/x/mldsaevm.Precompile] at the specified address.
@@ -125,9 +123,10 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 	}
 
 	const (
-		pubKey           = Label("v || pk")
-		isValidSignature = JUMPDEST("isValidSignature")
-		lengthOK         = JUMPDEST("signature length OK")
+		isValidSignatureSig = "isValidSignature(bytes32,bytes)"
+		pubKey              = Label("v || pk")
+		isValidSignature    = JUMPDEST("isValidSignature")
+		lengthOK            = JUMPDEST("signature length OK")
 	)
 	var (
 		keyLen = 1 + params.PublicKeySize() // v || pk
