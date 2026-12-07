@@ -25,7 +25,7 @@ Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty
 
 ## ERC-1271 contract
 
-Deployment data is `initCode || v || pk`. The constructor reverts unless the appended argument is exactly `1 + p` bytes and `v` matches the variant for which the init code was generated. It then deploys `runtime || v || pk`.
+The runtime code for each variant ends with `v`, so deployment data is simply `initCode || pk`, where `pk` is `mldsa.PublicKey.Bytes()`. The constructor reverts unless the appended argument is exactly `p` bytes, and then deploys `runtime || pk`, which therefore ends with `v || pk`.
 
 `isValidSignature(bytes32 hash, bytes signature)` expects `signature` to be `sig || c || context`. The runtime code:
 
