@@ -22,8 +22,9 @@ import (
 	"slices"
 )
 
-// MaxContextLength is the maximum length of an ML-DSA context string.
-const MaxContextLength = 255
+// maxContextLength is the maximum length of an ML-DSA context string, as
+// defined by FIPS 204.
+const maxContextLength = 255
 
 // Precompile is a stateless EVM precompile that verifies ML-DSA signatures.
 // It implements the go-ethereum `vm.PrecompiledContract` interface, and its
@@ -31,9 +32,9 @@ const MaxContextLength = 255
 //
 // Input is the concatenation of:
 //
-//   - 1 byte: the [Variant];
-//   - p bytes: the public key, where p is the variant's public-key size;
-//   - s bytes: the signature, where s is the variant's signature size;
+//   - 1 byte: the parameter-set selector; see [Selector];
+//   - p bytes: the public key, where p is [mldsa.Parameters.PublicKeySize];
+//   - s bytes: the signature, where s is [mldsa.Parameters.SignatureSize];
 //   - 1 byte: c, the length of the context string;
 //   - c bytes: the context string; and
 //   - all remaining bytes: the message.
@@ -45,6 +46,23 @@ const MaxContextLength = 255
 //
 // See [PrecompileInput] for building input.
 type Precompile struct{}
+
+var bySelector = map[byte]mldsa.Parameters{
+	44: mldsa.MLDSA44(),
+	65: mldsa.MLDSA65(),
+	87: mldsa.MLDSA87(),
+}
+
+// Selector returns the byte that selects the parameter set in [Precompile]
+// input: 44, 65, or 87 for ML-DSA-44, ML-DSA-65, or ML-DSA-87, respectively.
+func Selector(p mldsa.Parameters) (byte, bool) {
+	for s, q := range bySelector {
+		if q == p {
+			return s, true
+		}
+	}
+	return 0, false
+}
 
 // RequiredGas returns the gas cost of calling the precompile with the input.
 func (Precompile) RequiredGas(input []byte) uint64 {
@@ -68,7 +86,7 @@ func Verify(input []byte) bool {
 	if len(input) == 0 {
 		return false
 	}
-	params, ok := parameters[Variant(input[0])]
+	params, ok := bySelector[input[0]]
 	if !ok {
 		return false
 	}
@@ -97,37 +115,20 @@ func Verify(input []byte) bool {
 // PrecompileInput returns input for [Precompile] that verifies sig as a
 // signature over msg, with the context string, by pk.
 func PrecompileInput(pk *mldsa.PublicKey, sig []byte, context string, msg []byte) ([]byte, error) {
-	v, err := variantOfKey(pk)
-	if err != nil {
-		return nil, err
-	}
-	ctxSig, err := SignatureWithContext(v, sig, context)
-	if err != nil {
-		return nil, err
-	}
-	return slices.Concat([]byte{byte(v)}, pk.Bytes(), ctxSig, msg), nil
-}
-
-func variantOfKey(pk *mldsa.PublicKey) (Variant, error) {
-	v, ok := VariantOf(pk.Parameters())
+	params := pk.Parameters()
+	sel, ok := Selector(params)
 	if !ok {
-		return 0, fmt.Errorf("unsupported ML-DSA parameters %s", pk.Parameters())
+		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
 	}
-	return v, nil
-}
-
-// SignatureWithContext returns `sig || c || context` where c is the length of
-// the context, i.e. the portion of [Precompile] input between the public key
-// and the message.
-func SignatureWithContext(v Variant, sig []byte, context string) ([]byte, error) {
-	if !v.IsValid() {
-		return nil, fmt.Errorf("invalid %T %d", v, v)
+	if n := params.SignatureSize(); len(sig) != n {
+		return nil, fmt.Errorf("%s signature of length %d; MUST be %d", params, len(sig), n)
 	}
-	if n := v.Parameters().SignatureSize(); len(sig) != n {
-		return nil, fmt.Errorf("%s signature of length %d; MUST be %d", v, len(sig), n)
+	if n := len(context); n > maxContextLength {
+		return nil, fmt.Errorf("context of length %d exceeds maximum of %d", n, maxContextLength)
 	}
-	if n := len(context); n > MaxContextLength {
-		return nil, fmt.Errorf("context of length %d exceeds maximum of %d", n, MaxContextLength)
-	}
-	return slices.Concat(sig, []byte{byte(len(context))}, []byte(context)), nil
+	return slices.Concat(
+		[]byte{sel}, pk.Bytes(), sig,
+		[]byte{byte(len(context))}, []byte(context),
+		msg,
+	), nil
 }

@@ -15,7 +15,8 @@
 // <http://www.gnu.org/licenses/>.
 
 // Package erc1271 provides an ERC-1271 contract, written in [specops], that
-// verifies ML-DSA signatures with the [mldsaevm.Precompile] and couples a single
+// verifies ML-DSA signatures with the
+// [github.com/ava-labs/libevm/x/mldsaevm.Precompile] and couples a single
 // public key to an address by storing the key in the contract's own code.
 package erc1271
 

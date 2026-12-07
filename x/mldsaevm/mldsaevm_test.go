@@ -29,13 +29,11 @@ import (
 	. "github.com/ava-labs/libevm/x/mldsaevm"
 )
 
-func TestVariants(t *testing.T) {
-	for _, v := range Variants() {
-		p := v.Parameters()
-		require.Equalf(t, fmt.Sprintf("ML-DSA-%d", v), p.String(), "%T(%d).Parameters().String()", v, v)
-		got, ok := VariantOf(p)
-		require.Truef(t, ok, "VariantOf(%s)", p)
-		require.Equal(t, v, got, "VariantOf(%s)", p)
+func TestSelector(t *testing.T) {
+	for _, p := range mldsatest.Parameters() {
+		sel, ok := Selector(p)
+		require.Truef(t, ok, "Selector(%s)", p)
+		require.Equalf(t, p.String(), fmt.Sprintf("ML-DSA-%d", sel), "Selector(%s)", p)
 	}
 }
 
@@ -54,8 +52,8 @@ func TestPrecompile(t *testing.T) {
 
 		offsets := struct{ pub, sig, c, context, msg int }{
 			pub: 1,
-			sig: 1 + s.V.Parameters().PublicKeySize(),
-			c:   1 + s.V.Parameters().PublicKeySize() + s.V.Parameters().SignatureSize(),
+			sig: 1 + s.Params.PublicKeySize(),
+			c:   1 + s.Params.PublicKeySize() + s.Params.SignatureSize(),
 		}
 		offsets.context = offsets.c + 1
 		offsets.msg = offsets.context + len(s.Context)
@@ -63,9 +61,10 @@ func TestPrecompile(t *testing.T) {
 		bad := slices.Clone(input)
 		switch rapid.IntRange(0, 5).Draw(t, "unhappy path") {
 		case 0:
-			bad[0] = byte(mldsatest.NotEqual(t, mldsatest.GenVariant, s.V, "wrong variant"))
+			other := mldsatest.NotEqual(t, mldsatest.GenParameters, s.Params, "wrong parameters")
+			bad[0], _ = Selector(other)
 		case 1:
-			bad[0] = mldsatest.NotEqual(t, rapid.Byte(), byte(s.V), "invalid variant")
+			bad[0] = mldsatest.NotEqual(t, rapid.Byte(), input[0], "invalid selector")
 		case 2:
 			i := rapid.IntRange(offsets.sig, offsets.c-1).Draw(t, "tampered signature byte")
 			bad[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")

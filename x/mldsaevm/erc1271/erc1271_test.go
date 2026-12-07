@@ -17,6 +17,7 @@
 package erc1271_test
 
 import (
+	"crypto/mldsa"
 	"slices"
 	"testing"
 
@@ -36,6 +37,13 @@ import (
 
 	. "github.com/ava-labs/libevm/x/mldsaevm/erc1271"
 )
+
+// selector returns the byte selecting the parameters in precompile input.
+func selector(t require.TestingT, p mldsa.Parameters) byte {
+	s, ok := mldsaevm.Selector(p)
+	require.Truef(t, ok, "mldsaevm.Selector(%s)", p)
+	return s
+}
 
 func TestMagicValue(t *testing.T) {
 	require.Equal(t, crypto.Keccak256([]byte(IsValidSignatureSig))[:4], MagicValue[:])
@@ -126,15 +134,15 @@ func TestERC1271(t *testing.T) {
 		require.NoError(t, err, "deploy")
 
 		code := evm.StateDB.GetCode(addr)
-		require.Equal(t, slices.Concat([]byte{byte(s.V)}, s.PK.Bytes()), code[len(code)-1-s.V.Parameters().PublicKeySize():], "deployed code suffix")
+		require.Equal(t, slices.Concat([]byte{selector(t, s.Params)}, s.PK.Bytes()), code[len(code)-1-s.Params.PublicKeySize():], "deployed code suffix")
 
-		sig, err := Signature(s.V, s.Sig, s.Context)
+		sig, err := Signature(s.Params, s.Sig, s.Context)
 		require.NoError(t, err, "Signature()")
 
 		ret, gas, err := isValidSignature(t, evm, addr, hash, sig)
 		require.NoError(t, err, "isValidSignature()")
 		require.Equal(t, magicWord(), ret, "isValidSignature() with valid signature")
-		t.Logf("%s isValidSignature() gas: %d", s.V, gas)
+		t.Logf("%s isValidSignature() gas: %d", s.Params, gas)
 
 		zero := make([]byte, 32)
 		switch rapid.IntRange(0, 4).Draw(t, "unhappy path") {
@@ -172,11 +180,11 @@ func TestERC1271TrailingBytes(t *testing.T) {
 		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 33, -1))
 		prefix, hash := s.Msg[:len(s.Msg)-32], common.BytesToHash(s.Msg[len(s.Msg)-32:])
 
-		sig, err := Signature(s.V, s.Sig, s.Context)
+		sig, err := Signature(s.Params, s.Sig, s.Context)
 		require.NoError(t, err, "Signature()")
 		sig = append(sig, prefix...)
 
-		got, err := mldsaevm.Precompile{}.Run(slices.Concat([]byte{byte(s.V)}, s.PK.Bytes(), sig, hash[:]))
+		got, err := mldsaevm.Precompile{}.Run(slices.Concat([]byte{selector(t, s.Params)}, s.PK.Bytes(), sig, hash[:]))
 		require.NoError(t, err)
 		require.NotEmpty(t, got, "precompile accepts trailing bytes as message prefix")
 
@@ -198,10 +206,10 @@ func TestERC1271Constructor(t *testing.T) {
 		snap := evm.StateDB.Snapshot()
 		defer evm.StateDB.RevertToSnapshot(snap)
 
-		v := mldsatest.GenVariant.Draw(t, "variant")
-		init, err := InitCode(v, precompileAddr)
+		params := mldsatest.GenParameters.Draw(t, "parameters")
+		init, err := InitCode(params, precompileAddr)
 		require.NoError(t, err, "InitCode()")
-		n := v.Parameters().PublicKeySize()
+		n := params.PublicKeySize()
 		arg := rapid.SliceOfN(rapid.Byte(), n, n).Draw(t, "public key")
 
 		switch rapid.IntRange(0, 2).Draw(t, "unhappy path") {
@@ -210,8 +218,8 @@ func TestERC1271Constructor(t *testing.T) {
 		case 1:
 			arg = append(arg, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "extra")...)
 		case 2:
-			other := mldsatest.NotEqual(t, mldsatest.GenVariant, v, "other variant")
-			arg = make([]byte, other.Parameters().PublicKeySize())
+			other := mldsatest.NotEqual(t, mldsatest.GenParameters, params, "other parameters")
+			arg = make([]byte, other.PublicKeySize())
 		}
 		_, err = deploy(t, evm, slices.Concat(init, arg))
 		require.ErrorIs(t, err, vm.ErrExecutionReverted)
@@ -220,8 +228,8 @@ func TestERC1271Constructor(t *testing.T) {
 
 func TestERC1271WrongSelector(t *testing.T) {
 	evm := newEVM(t)
-	for _, v := range mldsaevm.Variants() {
-		data, err := DeploymentData(mldsatest.MustKey(t, v).PublicKey(), precompileAddr)
+	for _, params := range mldsatest.Parameters() {
+		data, err := DeploymentData(mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
 		require.NoError(t, err)
 		addr, err := deploy(t, evm, data)
 		require.NoError(t, err)
@@ -235,8 +243,8 @@ func TestERC1271MissingPrecompile(t *testing.T) {
 	evm := newEVM(t)
 	missing := common.BytesToAddress([]byte("no precompile here"))
 
-	for _, v := range mldsaevm.Variants() {
-		sk := mldsatest.MustKey(t, v)
+	for _, params := range mldsatest.Parameters() {
+		sk := mldsatest.MustKey(t, params)
 		data, err := DeploymentData(sk.PublicKey(), missing)
 		require.NoError(t, err)
 		addr, err := deploy(t, evm, data)
@@ -245,7 +253,7 @@ func TestERC1271MissingPrecompile(t *testing.T) {
 		var hash common.Hash
 		raw, err := sk.Sign(nil, hash[:], nil)
 		require.NoError(t, err)
-		sig, err := Signature(v, raw, "")
+		sig, err := Signature(params, raw, "")
 		require.NoError(t, err)
 
 		ret, _, err := isValidSignature(t, evm, addr, hash, sig)

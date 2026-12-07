@@ -65,7 +65,6 @@ Deploying with `CREATE2` additionally allows the address to be computed off-chai
 import (
 	"crypto/mldsa"
 
-	"github.com/ava-labs/libevm/x/mldsaevm"
 	"github.com/ava-labs/libevm/x/mldsaevm/erc1271"
 )
 
@@ -74,7 +73,7 @@ data, err := erc1271.DeploymentData(sk.PublicKey(), precompileAddress)
 
 // Signing; the message MUST be the hash passed to isValidSignature()
 sig, err := sk.Sign(nil, hash[:], &mldsa.Options{Context: context})
-signature, err := erc1271.Signature(mldsaevm.MLDSA65, sig, context)
+signature, err := erc1271.Signature(sk.PublicKey().Parameters(), sig, context)
 ```
 
 ## Testing
