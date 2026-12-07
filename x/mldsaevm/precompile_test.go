@@ -40,7 +40,7 @@ func TestPrecompile(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		s := mldsatest.DrawSigned(t, rapid.SliceOf(rapid.Byte()))
 
-		input, err := Input(s.PK, s.Sig, s.Context, s.Msg)
+		input, err := Input(s.SK.PublicKey(), s.Sig, s.Context, s.Msg)
 		require.NoError(t, err, "Input()")
 
 		valid := make([]byte, 32)

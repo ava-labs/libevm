@@ -116,17 +116,17 @@ func TestERC1271(t *testing.T) {
 		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 32, 32))
 		hash := common.BytesToHash(s.Msg)
 
-		data, err := InitCode(s.PK, precompileAddr)
+		data, err := InitCode(s.SK.PublicKey(), precompileAddr)
 		require.NoError(t, err, "InitCode()")
 		addr, err := deploy(t, evm, data)
 		require.NoError(t, err, "deploy")
 
-		wantHash, err := CodeHash(s.PK, precompileAddr)
+		wantHash, err := CodeHash(s.SK.PublicKey(), precompileAddr)
 		require.NoError(t, err, "CodeHash()")
 		require.Equal(t, wantHash, evm.StateDB.GetCodeHash(addr), "CodeHash()")
 
 		code := evm.StateDB.GetCode(addr)
-		require.Equal(t, slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params)}, s.PK.Bytes()), code[len(code)-1-s.Params.PublicKeySize():], "deployed code suffix")
+		require.Equal(t, slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params)}, s.SK.PublicKey().Bytes()), code[len(code)-1-s.Params.PublicKeySize():], "deployed code suffix")
 
 		sig, err := Signature(s.Params, s.Sig, s.Context)
 		require.NoError(t, err, "Signature()")
@@ -177,12 +177,12 @@ func TestERC1271TrailingBytes(t *testing.T) {
 		sig = append(sig, prefix...)
 
 		// The input that the contract would build without a length check.
-		input := slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params)}, s.PK.Bytes(), sig, hash[:])
+		input := slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params)}, s.SK.PublicKey().Bytes(), sig, hash[:])
 		got, err := mldsaevm.Precompile{}.Run(input)
 		require.NoError(t, err)
 		require.NotEmpty(t, got, "precompile accepts trailing bytes as message prefix")
 
-		data, err := InitCode(s.PK, precompileAddr)
+		data, err := InitCode(s.SK.PublicKey(), precompileAddr)
 		require.NoError(t, err, "InitCode()")
 		addr, err := deploy(t, evm, data)
 		require.NoError(t, err, "deploy")
@@ -202,9 +202,9 @@ func TestERC1271Constructor(t *testing.T) {
 
 		s := mldsatest.DrawSigned(t, rapid.Just([]byte{}))
 		params := s.Params
-		init, err := InitCode(s.PK, precompileAddr)
+		init, err := InitCode(s.SK.PublicKey(), precompileAddr)
 		require.NoError(t, err, "InitCode()")
-		arg := s.PK.Bytes()
+		arg := s.SK.PublicKey().Bytes()
 		init = init[:len(init)-len(arg)]
 
 		switch rapid.IntRange(0, 2).Draw(t, "unhappy path") {
