@@ -97,12 +97,17 @@ func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error
 	n := len(runtime) + params.PublicKeySize() // runtime || pk
 
 	init := Code{
-		Fn(EQ, CODESIZE, Fn(ADD, PUSH(runtimeStart), PUSH(n))),
-		Fn(JUMPI, PUSH(deploy)),
+		Fn(JUMPI,
+			PUSH(deploy),
+			Fn(EQ,
+				CODESIZE,
+				Fn(ADD, PUSH(runtimeStart), PUSH(n)),
+			),
+		),
+		// else
 		Fn(REVERT, PUSH0, PUSH0),
 
-		JUMPDEST(deploy),
-		stack.SetDepth(0),
+		JUMPDEST(deploy), stack.SetDepth(0),
 		Fn(CODECOPY, PUSH0, PUSH(runtimeStart), PUSH(n)),
 		Fn(RETURN, PUSH0, PUSH(n)),
 
@@ -161,18 +166,25 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 
 		// The precompile treats all bytes after the context as the message so
 		// any trailing bytes would act as a prefix to the hash.
-		Fn(EQ,
-			Inverted(DUP2), // sigLen
-			Fn(ADD,
-				PUSH(sigLen+1),
-				Fn(BYTE, PUSH0, Fn(CALLDATALOAD, Fn(ADD, PUSH(sigLen), Inverted(DUP1)))), // c
+		Fn(JUMPI,
+			PUSH(lengthOK),
+			Fn(EQ,
+				Inverted(DUP2), // sigLen
+				Fn(ADD,
+					PUSH(sigLen+1),
+					Fn(BYTE, // c
+						PUSH0,
+						Fn(CALLDATALOAD,
+							Fn(ADD, PUSH(sigLen), Inverted(DUP1)),
+						),
+					),
+				),
 			),
 		),
-		Fn(JUMPI, PUSH(lengthOK)),
+		// else
 		Fn(RETURN, PUSH0, PUSH(32)), // zero, i.e. not the magic value
 
-		JUMPDEST(lengthOK),
-		stack.SetDepth(2),
+		JUMPDEST(lengthOK), stack.SetDepth(2), // [sigPos, sigLen]
 		// Precompile input: v || pk || sig || c || context || hash
 		Fn(CODECOPY, PUSH0, PUSH(pubKey), PUSH(keyLen)),
 		Fn(CALLDATACOPY, PUSH(keyLen), Inverted(DUP1), Inverted(DUP2)),
@@ -190,13 +202,22 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 
 		// The precompile returns empty output on failure so a missing precompile
 		// fails closed. The returned word is written over `v`, which is never 1.
-		Fn(AND,
-			Fn(EQ, PUSH(32), RETURNDATASIZE),
-			Fn(EQ, PUSH(1), Fn(MLOAD, PUSH0)),
+		Fn(MSTORE,
+			PUSH0,
+			Fn(MUL,
+				Fn(SHL,
+					PUSH(word-bits(4)),
+					PUSHSelector(isValidSignatureSig),
+				),
+				Fn(AND,
+					Inverted(DUP3), // success
+					Fn(AND,
+						Fn(EQ, RETURNDATASIZE, PUSH(32)),
+						Fn(EQ, Fn(MLOAD, PUSH0), PUSH(1)),
+					),
+				),
+			),
 		),
-		AND,
-		Fn(MUL, Fn(SHL, PUSH(256-32), PUSHSelector(isValidSignatureSig))),
-		Fn(MSTORE, PUSH0),
 		Fn(RETURN, PUSH0, PUSH(32)),
 
 		Label(pubKey),
