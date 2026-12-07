@@ -25,7 +25,7 @@ Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty
 
 ## ERC-1271 contract
 
-The runtime code for each variant ends with `v`, so deployment data is simply `initCode || pk`, where `pk` is `mldsa.PublicKey.Bytes()`. The constructor reverts unless the appended argument is exactly `p` bytes, and then deploys `runtime || pk`, which therefore ends with `v || pk`.
+The runtime code for each parameter set ends with `v`, so the init code is that of the constructor followed by `pk`, i.e. `mldsa.PublicKey.Bytes()`. The constructor reverts unless `pk` is exactly `p` bytes, and then deploys `runtime || pk`, which therefore ends with `v || pk`.
 
 `isValidSignature(bytes32 hash, bytes signature)` expects `signature` to be `sig || c || context`. The runtime code:
 
@@ -69,7 +69,7 @@ import (
 )
 
 // Deployment
-data, err := erc1271.DeploymentData(sk.PublicKey(), precompileAddress)
+initCode, err := erc1271.InitCode(sk.PublicKey(), precompileAddress)
 
 // Signing; the message MUST be the hash passed to isValidSignature()
 sig, err := sk.Sign(nil, hash[:], &mldsa.Options{Context: context})

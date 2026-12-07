@@ -37,10 +37,6 @@ import (
 	. "github.com/ava-labs/libevm/x/mldsaevm/erc1271"
 )
 
-func TestMagicValue(t *testing.T) {
-	require.Equal(t, crypto.Keccak256([]byte(IsValidSignatureSig))[:4], MagicValue[:])
-}
-
 var precompileAddr = common.BytesToAddress([]byte("ML-DSA precompile"))
 
 func init() {
@@ -106,7 +102,7 @@ func isValidSignature(t require.TestingT, evm *vm.EVM, contract common.Address, 
 
 func magicWord() []byte {
 	w := make([]byte, 32)
-	copy(w, MagicValue[:])
+	copy(w, crypto.Keccak256([]byte("isValidSignature(bytes32,bytes)"))[:4])
 	return w
 }
 
@@ -120,10 +116,14 @@ func TestERC1271(t *testing.T) {
 		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 32, 32))
 		hash := common.BytesToHash(s.Msg)
 
-		data, err := DeploymentData(s.PK, precompileAddr)
-		require.NoError(t, err, "DeploymentData()")
+		data, err := InitCode(s.PK, precompileAddr)
+		require.NoError(t, err, "InitCode()")
 		addr, err := deploy(t, evm, data)
 		require.NoError(t, err, "deploy")
+
+		wantHash, err := CodeHash(s.PK, precompileAddr)
+		require.NoError(t, err, "CodeHash()")
+		require.Equal(t, wantHash, evm.StateDB.GetCodeHash(addr), "CodeHash()")
 
 		code := evm.StateDB.GetCode(addr)
 		require.Equal(t, slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params)}, s.PK.Bytes()), code[len(code)-1-s.Params.PublicKeySize():], "deployed code suffix")
@@ -182,8 +182,8 @@ func TestERC1271TrailingBytes(t *testing.T) {
 		require.NoError(t, err)
 		require.NotEmpty(t, got, "precompile accepts trailing bytes as message prefix")
 
-		data, err := DeploymentData(s.PK, precompileAddr)
-		require.NoError(t, err, "DeploymentData()")
+		data, err := InitCode(s.PK, precompileAddr)
+		require.NoError(t, err, "InitCode()")
 		addr, err := deploy(t, evm, data)
 		require.NoError(t, err, "deploy")
 
@@ -200,11 +200,12 @@ func TestERC1271Constructor(t *testing.T) {
 		snap := evm.StateDB.Snapshot()
 		defer evm.StateDB.RevertToSnapshot(snap)
 
-		params := mldsatest.GenParameters.Draw(t, "parameters")
-		init, err := InitCode(params, precompileAddr)
+		s := mldsatest.DrawSigned(t, rapid.Just([]byte{}))
+		params := s.Params
+		init, err := InitCode(s.PK, precompileAddr)
 		require.NoError(t, err, "InitCode()")
-		n := params.PublicKeySize()
-		arg := rapid.SliceOfN(rapid.Byte(), n, n).Draw(t, "public key")
+		arg := s.PK.Bytes()
+		init = init[:len(init)-len(arg)]
 
 		switch rapid.IntRange(0, 2).Draw(t, "unhappy path") {
 		case 0:
@@ -223,7 +224,7 @@ func TestERC1271Constructor(t *testing.T) {
 func TestERC1271WrongSelector(t *testing.T) {
 	evm := newEVM(t)
 	for _, params := range mldsatest.Parameters() {
-		data, err := DeploymentData(mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
+		data, err := InitCode(mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
 		require.NoError(t, err)
 		addr, err := deploy(t, evm, data)
 		require.NoError(t, err)
@@ -239,7 +240,7 @@ func TestERC1271MissingPrecompile(t *testing.T) {
 
 	for _, params := range mldsatest.Parameters() {
 		sk := mldsatest.MustKey(t, params)
-		data, err := DeploymentData(sk.PublicKey(), missing)
+		data, err := InitCode(sk.PublicKey(), missing)
 		require.NoError(t, err)
 		addr, err := deploy(t, evm, data)
 		require.NoError(t, err)
