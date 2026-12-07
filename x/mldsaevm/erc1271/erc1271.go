@@ -26,7 +26,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/selector"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 )
 
 const isValidSignatureSig = "isValidSignature(bytes32,bytes)"
@@ -121,7 +121,7 @@ func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error
 // runtimeCode returns the runtime code, which ends with the parameter-set
 // selector, v, and expects the constructor to append pk.
 func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, error) {
-	v, ok := selector.Of(params)
+	v, ok := paramset.Selector(params)
 	if !ok {
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
 	}

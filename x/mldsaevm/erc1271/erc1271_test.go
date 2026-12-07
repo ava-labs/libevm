@@ -33,7 +33,7 @@ import (
 
 	"github.com/ava-labs/libevm/x/mldsaevm"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/selector"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 
 	. "github.com/ava-labs/libevm/x/mldsaevm/erc1271"
 )
@@ -127,7 +127,7 @@ func TestERC1271(t *testing.T) {
 		require.Equal(t, wantHash, evm.StateDB.GetCodeHash(addr), "CodeHash() vs hash of deployed code")
 
 		code := evm.StateDB.GetCode(addr)
-		v, _ := selector.Of(s.Params())
+		v, _ := paramset.Selector(s.Params())
 		require.Equal(t, slices.Concat([]byte{v}, s.SK.PublicKey().Bytes()), code[len(code)-1-s.Params().PublicKeySize():], "deployed code suffix; want selector || public key")
 
 		sig, err := Signature(s.Params(), s.Sig, s.Context)
@@ -186,7 +186,7 @@ func TestERC1271TrailingBytes(t *testing.T) {
 		sig = append(sig, prefix...)
 
 		// The input that the contract would build without a length check.
-		v, _ := selector.Of(s.Params())
+		v, _ := paramset.Selector(s.Params())
 		input := slices.Concat([]byte{v}, s.SK.PublicKey().Bytes(), sig, hash[:])
 		got, err := mldsaevm.Precompile{}.Run(input)
 		require.NoErrorf(t, err, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
@@ -238,7 +238,7 @@ func TestERC1271Constructor(t *testing.T) {
 
 func TestERC1271WrongSelector(t *testing.T) {
 	evm := newEVM(t)
-	for _, params := range mldsatest.Parameters() {
+	for _, params := range paramset.All() {
 		data, err := InitCode(mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
 		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
 		addr, err := deploy(t, evm, data)
@@ -254,7 +254,7 @@ func TestERC1271MissingPrecompile(t *testing.T) {
 	evm := newEVM(t)
 	missing := common.BytesToAddress([]byte("no precompile here"))
 
-	for _, params := range mldsatest.Parameters() {
+	for _, params := range paramset.All() {
 		sk := mldsatest.MustKey(t, params)
 		data, err := InitCode(sk.PublicKey(), missing)
 		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)

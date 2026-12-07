@@ -14,21 +14,23 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package selector
+package paramset
 
 import (
 	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
 )
 
-func TestOf(t *testing.T) {
-	for _, p := range mldsatest.Parameters() {
-		sel, ok := Of(p)
-		require.Truef(t, ok, "Of(%s)", p)
-		require.Equalf(t, p.String(), fmt.Sprintf("ML-DSA-%d", sel), "Of(%s)", p)
+func TestSelector(t *testing.T) {
+	for _, p := range All() {
+		s, ok := Selector(p)
+		require.Truef(t, ok, "Selector(%s)", p)
+		require.Equalf(t, p.String(), fmt.Sprintf("ML-DSA-%d", s), "Selector(%s)", p)
+
+		got, ok := FromSelector(s)
+		require.Truef(t, ok, "FromSelector(%d)", s)
+		require.Equalf(t, p, got, "FromSelector(%d)", s)
 	}
 }

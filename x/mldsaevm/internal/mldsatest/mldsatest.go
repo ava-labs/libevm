@@ -23,19 +23,16 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
+
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 )
 
 // maxContextLength is the maximum length of an ML-DSA context string, as
 // defined by FIPS 204.
 const maxContextLength = 255
 
-// Parameters returns all ML-DSA parameter sets.
-func Parameters() []mldsa.Parameters {
-	return []mldsa.Parameters{mldsa.MLDSA44(), mldsa.MLDSA65(), mldsa.MLDSA87()}
-}
-
-// GenParameters generates ML-DSA parameter sets.
-var GenParameters = rapid.SampledFrom(Parameters())
+// GenParameters generates supported ML-DSA parameter sets.
+var GenParameters = rapid.SampledFrom(paramset.All())
 
 // Signed is a valid signature with its key, context, and message.
 type Signed struct {
