@@ -32,7 +32,7 @@ import (
 func TestPrecompileInputSelector(t *testing.T) {
 	for _, p := range mldsatest.Parameters() {
 		sel := mldsatest.PrecompileSelector(t, p)
-		require.Equalf(t, p.String(), fmt.Sprintf("ML-DSA-%d", sel), "PrecompileInput(%s key, ...)[0]", p)
+		require.Equalf(t, p.String(), fmt.Sprintf("ML-DSA-%d", sel), "Input(%s key, ...)[0]", p)
 	}
 }
 
@@ -40,8 +40,8 @@ func TestPrecompile(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		s := mldsatest.DrawSigned(t, rapid.SliceOf(rapid.Byte()))
 
-		input, err := PrecompileInput(s.PK, s.Sig, s.Context, s.Msg)
-		require.NoError(t, err, "PrecompileInput()")
+		input, err := Input(s.PK, s.Sig, s.Context, s.Msg)
+		require.NoError(t, err, "Input()")
 
 		valid := make([]byte, 32)
 		valid[31] = 1
