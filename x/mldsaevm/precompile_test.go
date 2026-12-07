@@ -74,8 +74,9 @@ func precompileProp(testing.TB) func(*rapid.T) {
 				bad[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
 			},
 			"truncated": func() {
-				// Excludes the last byte of the message as that may be a valid
-				// truncation of an empty message.
+				// Truncate within the header; any longer prefix leaves
+				// well-formed input with a shorter message, which is the
+				// original (valid) input when the message is empty.
 				bad = bad[:rapid.IntRange(0, offsets.msg-1).Draw(t, "truncate")]
 			},
 			"wrong context length": func() {
