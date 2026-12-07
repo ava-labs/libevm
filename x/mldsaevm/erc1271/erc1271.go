@@ -31,8 +31,6 @@ import (
 
 const isValidSignatureSig = "isValidSignature(bytes32,bytes)"
 
-var magicValue = [4]byte{0x16, 0x26, 0xba, 0x7e}
-
 // InitCode returns the init code of an ERC-1271 contract that verifies ML-DSA
 // signatures by pk, by calling the
 // [github.com/ava-labs/libevm/x/mldsaevm.Precompile] at the specified address.
@@ -189,7 +187,7 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 			Fn(EQ, PUSH(1), Fn(MLOAD, PUSH0)),
 		),
 		AND,
-		Fn(MUL, Fn(SHL, PUSH(256-32), PUSH(magicValue[:]))),
+		Fn(MUL, Fn(SHL, PUSH(256-32), PUSHSelector(isValidSignatureSig))),
 		Fn(MSTORE, PUSH0),
 		Fn(RETURN, PUSH0, PUSH(32)),
 
