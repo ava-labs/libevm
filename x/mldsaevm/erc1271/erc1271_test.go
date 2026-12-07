@@ -270,6 +270,38 @@ func TestERC1271WrongSelector(t *testing.T) {
 	}
 }
 
+func TestERC1271NonZeroValue(t *testing.T) {
+	evm := newEVM(t)
+	value := uint256.NewInt(1)
+
+	for _, params := range paramset.All() {
+		sk := mldsatest.MustKey(t, params)
+		data, err := InitCode(sk.PublicKey(), precompileAddr)
+		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
+
+		_, _, _, err = evm.Create(deployer, data, 30e6, value)
+		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.Create(..., <InitCode() output>, ..., value = %v)", evm, value)
+
+		addr, err := deploy(t, evm, data)
+		require.NoError(t, err, "deploying InitCode() output")
+
+		var hash common.Hash
+		raw, err := sk.Sign(nil, hash[:], nil)
+		require.NoErrorf(t, err, "%T.Sign(...)", sk)
+		sig, err := Signature(params, raw, "")
+		require.NoErrorf(t, err, "Signature(%s, ...)", params)
+		args, err := isValidSignatureABI.Inputs.Pack(hash, sig)
+		require.NoErrorf(t, err, "%T.Inputs.Pack(hash, signature)", isValidSignatureABI)
+		calldata := slices.Concat(isValidSignatureABI.ID, args)
+
+		ret, _, err := evm.Call(caller, addr, calldata, 30e6, uint256.NewInt(0))
+		require.NoErrorf(t, err, "%T.Call(..., <valid signature>, ..., value = 0)", evm)
+		require.Equalf(t, magicWord(), ret, "%T.Call(..., <valid signature>, ..., value = 0)", evm)
+		_, _, err = evm.Call(caller, addr, calldata, 30e6, value)
+		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.Call(..., <valid signature>, ..., value = %v)", evm, value)
+	}
+}
+
 func TestERC1271MissingPrecompile(t *testing.T) {
 	evm := newEVM(t)
 	missing := common.BytesToAddress([]byte("no precompile here"))
