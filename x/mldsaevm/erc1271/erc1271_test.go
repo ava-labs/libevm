@@ -33,6 +33,7 @@ import (
 
 	"github.com/ava-labs/libevm/x/mldsaevm"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/selector"
 
 	. "github.com/ava-labs/libevm/x/mldsaevm/erc1271"
 )
@@ -126,7 +127,8 @@ func TestERC1271(t *testing.T) {
 		require.Equal(t, wantHash, evm.StateDB.GetCodeHash(addr), "CodeHash()")
 
 		code := evm.StateDB.GetCode(addr)
-		require.Equal(t, slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params())}, s.SK.PublicKey().Bytes()), code[len(code)-1-s.Params().PublicKeySize():], "deployed code suffix")
+		v, _ := selector.Of(s.Params())
+		require.Equal(t, slices.Concat([]byte{v}, s.SK.PublicKey().Bytes()), code[len(code)-1-s.Params().PublicKeySize():], "deployed code suffix")
 
 		sig, err := Signature(s.Params(), s.Sig, s.Context)
 		require.NoError(t, err, "Signature()")
@@ -177,7 +179,8 @@ func TestERC1271TrailingBytes(t *testing.T) {
 		sig = append(sig, prefix...)
 
 		// The input that the contract would build without a length check.
-		input := slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params())}, s.SK.PublicKey().Bytes(), sig, hash[:])
+		v, _ := selector.Of(s.Params())
+		input := slices.Concat([]byte{v}, s.SK.PublicKey().Bytes(), sig, hash[:])
 		got, err := mldsaevm.Precompile{}.Run(input)
 		require.NoError(t, err)
 		require.NotEmpty(t, got, "precompile accepts trailing bytes as message prefix")

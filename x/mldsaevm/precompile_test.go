@@ -17,7 +17,6 @@
 package mldsaevm_test
 
 import (
-	"fmt"
 	"slices"
 	"testing"
 
@@ -25,16 +24,10 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/selector"
 
 	. "github.com/ava-labs/libevm/x/mldsaevm"
 )
-
-func TestPrecompileInputSelector(t *testing.T) {
-	for _, p := range mldsatest.Parameters() {
-		sel := mldsatest.PrecompileSelector(t, p)
-		require.Equalf(t, p.String(), fmt.Sprintf("ML-DSA-%d", sel), "Input(%s key, ...)[0]", p)
-	}
-}
 
 func TestPrecompile(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
@@ -61,7 +54,7 @@ func TestPrecompile(t *testing.T) {
 		switch rapid.IntRange(0, 5).Draw(t, "unhappy path") {
 		case 0:
 			other := mldsatest.NotEqual(t, mldsatest.GenParameters, s.Params(), "wrong parameters")
-			bad[0] = mldsatest.PrecompileSelector(t, other)
+			bad[0], _ = selector.Of(other)
 		case 1:
 			bad[0] = mldsatest.NotEqual(t, rapid.Byte(), input[0], "invalid selector")
 		case 2:

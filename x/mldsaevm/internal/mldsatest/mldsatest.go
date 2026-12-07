@@ -23,8 +23,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
-
-	"github.com/ava-labs/libevm/x/mldsaevm"
 )
 
 // maxContextLength is the maximum length of an ML-DSA context string, as
@@ -73,16 +71,6 @@ func DrawSigned(t *rapid.T, genMsg *rapid.Generator[[]byte]) Signed {
 // NotEqual draws from gen, excluding not.
 func NotEqual[T comparable](t *rapid.T, gen *rapid.Generator[T], not T, label string) T {
 	return gen.Filter(func(x T) bool { return x != not }).Draw(t, label)
-}
-
-// PrecompileSelector returns the byte that selects the parameters in
-// precompile input, derived from [mldsaevm.Input].
-func PrecompileSelector(t require.TestingT, params mldsa.Parameters) byte {
-	sk, err := mldsa.NewPrivateKey(params, make([]byte, mldsa.PrivateKeySize))
-	require.NoError(t, err, "NewPrivateKey()")
-	in, err := mldsaevm.Input(sk.PublicKey(), make([]byte, params.SignatureSize()), "", nil)
-	require.NoError(t, err, "Input()")
-	return in[0]
 }
 
 // MustKey generates a random key with the parameters.
