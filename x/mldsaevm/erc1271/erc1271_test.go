@@ -126,15 +126,15 @@ func TestERC1271(t *testing.T) {
 		require.Equal(t, wantHash, evm.StateDB.GetCodeHash(addr), "CodeHash()")
 
 		code := evm.StateDB.GetCode(addr)
-		require.Equal(t, slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params)}, s.SK.PublicKey().Bytes()), code[len(code)-1-s.Params.PublicKeySize():], "deployed code suffix")
+		require.Equal(t, slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params())}, s.SK.PublicKey().Bytes()), code[len(code)-1-s.Params().PublicKeySize():], "deployed code suffix")
 
-		sig, err := Signature(s.Params, s.Sig, s.Context)
+		sig, err := Signature(s.Params(), s.Sig, s.Context)
 		require.NoError(t, err, "Signature()")
 
 		ret, gas, err := isValidSignature(t, evm, addr, hash, sig)
 		require.NoError(t, err, "isValidSignature()")
 		require.Equal(t, magicWord(), ret, "isValidSignature() with valid signature")
-		t.Logf("%s isValidSignature() gas: %d", s.Params, gas)
+		t.Logf("%s isValidSignature() gas: %d", s.Params(), gas)
 
 		zero := make([]byte, 32)
 		switch rapid.IntRange(0, 4).Draw(t, "unhappy path") {
@@ -172,12 +172,12 @@ func TestERC1271TrailingBytes(t *testing.T) {
 		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 33, -1))
 		prefix, hash := s.Msg[:len(s.Msg)-32], common.BytesToHash(s.Msg[len(s.Msg)-32:])
 
-		sig, err := Signature(s.Params, s.Sig, s.Context)
+		sig, err := Signature(s.Params(), s.Sig, s.Context)
 		require.NoError(t, err, "Signature()")
 		sig = append(sig, prefix...)
 
 		// The input that the contract would build without a length check.
-		input := slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params)}, s.SK.PublicKey().Bytes(), sig, hash[:])
+		input := slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params())}, s.SK.PublicKey().Bytes(), sig, hash[:])
 		got, err := mldsaevm.Precompile{}.Run(input)
 		require.NoError(t, err)
 		require.NotEmpty(t, got, "precompile accepts trailing bytes as message prefix")
@@ -201,7 +201,7 @@ func TestERC1271Constructor(t *testing.T) {
 		defer evm.StateDB.RevertToSnapshot(snap)
 
 		s := mldsatest.DrawSigned(t, rapid.Just([]byte{}))
-		params := s.Params
+		params := s.Params()
 		init, err := InitCode(s.SK.PublicKey(), precompileAddr)
 		require.NoError(t, err, "InitCode()")
 		arg := s.SK.PublicKey().Bytes()

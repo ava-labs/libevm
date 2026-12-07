@@ -51,8 +51,8 @@ func TestPrecompile(t *testing.T) {
 
 		offsets := struct{ pub, sig, c, context, msg int }{
 			pub: 1,
-			sig: 1 + s.Params.PublicKeySize(),
-			c:   1 + s.Params.PublicKeySize() + s.Params.SignatureSize(),
+			sig: 1 + s.Params().PublicKeySize(),
+			c:   1 + s.Params().PublicKeySize() + s.Params().SignatureSize(),
 		}
 		offsets.context = offsets.c + 1
 		offsets.msg = offsets.context + len(s.Context)
@@ -60,7 +60,7 @@ func TestPrecompile(t *testing.T) {
 		bad := slices.Clone(input)
 		switch rapid.IntRange(0, 5).Draw(t, "unhappy path") {
 		case 0:
-			other := mldsatest.NotEqual(t, mldsatest.GenParameters, s.Params, "wrong parameters")
+			other := mldsatest.NotEqual(t, mldsatest.GenParameters, s.Params(), "wrong parameters")
 			bad[0] = mldsatest.PrecompileSelector(t, other)
 		case 1:
 			bad[0] = mldsatest.NotEqual(t, rapid.Byte(), input[0], "invalid selector")
