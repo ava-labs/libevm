@@ -41,11 +41,15 @@ var GenParameters = rapid.SampledFrom(Parameters())
 
 // Signed is a valid signature with its key, context, and message.
 type Signed struct {
-	Params  mldsa.Parameters
 	SK      *mldsa.PrivateKey
 	Sig     []byte
 	Context string
 	Msg     []byte
+}
+
+// Params returns the parameters of the signing key.
+func (s Signed) Params() mldsa.Parameters {
+	return s.SK.PublicKey().Parameters()
 }
 
 // DrawSigned draws a key and signs a message drawn from genMsg.
@@ -57,7 +61,6 @@ func DrawSigned(t *rapid.T, genMsg *rapid.Generator[[]byte]) Signed {
 	require.NoError(t, err, "NewPrivateKey()")
 
 	s := Signed{
-		Params:  params,
 		SK:      sk,
 		Context: rapid.StringN(0, maxContextLength, maxContextLength).Draw(t, "context"),
 		Msg:     genMsg.Draw(t, "message"),
