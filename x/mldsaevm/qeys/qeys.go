@@ -131,11 +131,11 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 
 	const (
 		isValidSignatureSig = "isValidSignature(bytes32,bytes)"
-		typedKeyPos         = Label("type || pk")
+		typedKeyPos         = Label("v || pk")
 		sigCheckJumpDest    = JUMPDEST("isValidSignature")
 		lengthOK            = JUMPDEST("payload length OK")
 	)
-	typedKeyLen := 1 + params.PublicKeySize() // type || pk
+	typedKeyLen := 1 + params.PublicKeySize() // v || pk
 
 	return Code{
 		Fn(JUMPI,
@@ -180,7 +180,7 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 		),
 		stack.ExpectDepth(2), // [payloadPos, payloadLen]
 		// else
-		Fn(RETURN, PUSH0, PUSH(32)), // zero, i.e. not the magic value
+		Fn(RETURN, PUSH0, PUSH(wordBytes)), // zero, i.e. not the magic value
 
 		JUMPDEST(lengthOK), stack.SetDepth(2), // [payloadPos, payloadLen]
 		// Precompile input: v || pk || sig || c || context || hash
