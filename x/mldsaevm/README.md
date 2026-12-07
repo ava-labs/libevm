@@ -17,7 +17,7 @@ ML-DSA public keys are large: 1312, 1952, or 2592 bytes, each more than half the
 
 ### One address, one public key
 
-The deployed code is immutable, so the public key is fixed for the lifetime of the address and the address is a commitment to the public key.
+The deployed code is immutable, so the public key is fixed for the lifetime of the address. If the Qey is deployed with `CREATE2` then the address is also a commitment to the public key, because it is derived from the hash of the init code, which includes the public key.
 
 This matters to anything that identifies a signer by its address. For example, [a Safe checks a contract signature](https://docs.safe.global/advanced/smart-account-signatures#contract-signature-eip-1271) by calling `isValidSignature()` on the owner address specified in the signature. If a Qey instead accepted the public key as part of the signature, then *any* public key could be supplied and the Safe would additionally need, say, a [Guard](https://docs.safe.global/advanced/smart-account-guards) to check that the public key belongs to an authorised owner. With the public key in the Qey's code, adding the Qey's address as an owner authorises exactly one public key.
 
