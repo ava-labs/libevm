@@ -88,6 +88,19 @@ func precompileProp(testing.TB) func(*rapid.T) {
 				bad = append(bad, extra...)
 			},
 		}
+		if len(s.Context) > 0 {
+			corruptions["tampered context"] = func() {
+				i := rapid.IntRange(offsets.context, offsets.msg-1).Draw(t, "tampered context byte")
+				bad[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
+			}
+		}
+		if len(s.Msg) > 0 {
+			corruptions["tampered message"] = func() {
+				i := rapid.IntRange(offsets.msg, len(input)-1).Draw(t, "tampered message byte")
+				bad[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
+			}
+		}
+
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
 		got, err = Precompile{}.Run(bad)
 		require.NoErrorf(t, err, "%T.Run(<%s>)", Precompile{}, unhappy)
