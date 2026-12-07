@@ -136,8 +136,13 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 	)
 	bits := func(bytes int) int { return 8 * bytes }
 	var (
-		keyLen = 1 + params.PublicKeySize() // v || pk
-		sigLen = params.SignatureSize()
+		keyLen  = 1 + params.PublicKeySize() // v || pk
+		sigSize = params.SignatureSize()
+	)
+	const (
+		sigPos = Inverted(DUP1) + iota
+		sigLen
+		success
 	)
 
 	return Code{
@@ -160,22 +165,22 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 		// Calldata: selector(4) || hash(32) || offset(32) || ...
 		// The `bytes` offset is relative to the end of the selector and points
 		// to the 32-byte length, which is followed by the data.
-		Fn(ADD, PUSH(4+32), Fn(CALLDATALOAD, PUSH(4+32))), // [sigPos]
-		Fn(CALLDATALOAD, Fn(SUB, Inverted(DUP1), PUSH(32))),
-		stack.ExpectDepth(2), // [sigPos, sigLen]
+		Fn(ADD, PUSH(4+32), Fn(CALLDATALOAD, PUSH(4+32))), // sigPos
+		Fn(CALLDATALOAD, Fn(SUB, sigPos, PUSH(32))),       // sigLen
+		stack.ExpectDepth(2),                              // [sigPos, sigLen]
 
 		// The precompile treats all bytes after the context as the message so
 		// any trailing bytes would act as a prefix to the hash.
 		Fn(JUMPI,
 			PUSH(lengthOK),
 			Fn(EQ,
-				Inverted(DUP2), // sigLen
+				sigLen,
 				Fn(ADD,
-					PUSH(sigLen+1),
+					PUSH(sigSize+1),
 					Fn(BYTE, // c
 						PUSH0,
 						Fn(CALLDATALOAD,
-							Fn(ADD, PUSH(sigLen), Inverted(DUP1)),
+							Fn(ADD, PUSH(sigSize), sigPos),
 						),
 					),
 				),
@@ -187,17 +192,17 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 		JUMPDEST(lengthOK), stack.SetDepth(2), // [sigPos, sigLen]
 		// Precompile input: v || pk || sig || c || context || hash
 		Fn(CODECOPY, PUSH0, PUSH(pubKey), PUSH(keyLen)),
-		Fn(CALLDATACOPY, PUSH(keyLen), Inverted(DUP1), Inverted(DUP2)),
+		Fn(CALLDATACOPY, PUSH(keyLen), sigPos, sigLen),
 		Fn(MSTORE,
-			Fn(ADD, PUSH(keyLen), Inverted(DUP2)),
+			Fn(ADD, PUSH(keyLen), sigLen),
 			Fn(CALLDATALOAD, PUSH(4)),
 		),
 		Fn(STATICCALL,
 			GAS,
 			PUSH(precompile),
-			PUSH0, Fn(ADD, PUSH(keyLen+32), Inverted(DUP2)),
+			PUSH0, Fn(ADD, PUSH(keyLen+32), sigLen),
 			PUSH0, PUSH(32),
-		),
+		), // success
 		stack.ExpectDepth(3), // [sigPos, sigLen, success]
 
 		// The precompile returns empty output on failure so a missing precompile
@@ -210,7 +215,7 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 					PUSHSelector(isValidSignatureSig),
 				),
 				Fn(AND,
-					Inverted(DUP3), // success
+					success,
 					Fn(AND,
 						Fn(EQ, RETURNDATASIZE, PUSH(32)),
 						Fn(EQ, Fn(MLOAD, PUSH0), PUSH(1)),
