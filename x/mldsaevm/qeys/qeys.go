@@ -39,17 +39,13 @@ import (
 // `hash`, otherwise it returns zero. All other calls revert, as do any call or
 // deployment with non-zero value.
 func InitCode(pk *mldsa.PublicKey, precompile common.Address) ([]byte, error) {
-	init, err := initCode(pk.Parameters(), precompile)
-	if err != nil {
-		return nil, err
-	}
-	return slices.Concat(init, pk.Bytes()), nil
+	return initCode(pk, precompile)
 }
 
 // CodeHash returns the hash of the code deployed by [InitCode] with the same
 // arguments.
 func CodeHash(pk *mldsa.PublicKey, precompile common.Address) (common.Hash, error) {
-	rt, err := runtimeCode(pk.Parameters(), precompile)
+	rt, err := runtimeCode(pk, precompile)
 	if err != nil {
 		return common.Hash{}, err
 	}
@@ -57,7 +53,7 @@ func CodeHash(pk *mldsa.PublicKey, precompile common.Address) (common.Hash, erro
 	if err != nil {
 		return common.Hash{}, err
 	}
-	return crypto.Keccak256Hash(runtime, pk.Bytes()), nil
+	return crypto.Keccak256Hash(runtime), nil
 }
 
 // Signature returns the `signature` argument for `isValidSignature()`,
@@ -78,9 +74,9 @@ func Signature(p mldsa.Parameters, sig []byte, context string) ([]byte, error) {
 	return slices.Concat(sig, []byte{byte(len(context))}, []byte(context)), nil
 }
 
-// runtimeCode returns the runtime code, which ends with the parameter-set
-// selector, v, and expects the constructor to append pk.
-func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, error) {
+// runtimeCode returns the runtime code, which ends with v || pk.
+func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
+	params := pk.Parameters()
 	keyType, ok := paramset.Selector(params)
 	if !ok {
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
@@ -221,15 +217,15 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 
 		Label(typedKeyPos),
 		Raw{keyType},
-		// Key will be appended.
+		Raw(pk.Bytes()),
 	}, nil
 }
 
-// initCode returns the init code without the constructor argument, pk. The
-// constructor reverts if the argument has the wrong length or if the call
-// value is non-zero.
-func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error) {
-	rt, err := runtimeCode(params, precompile)
+// initCode returns the init code, which ends with pk. The constructor reverts
+// if the code size is unexpected, which can only happen if a public key of the
+// wrong length replaces pk, or if the call value is non-zero.
+func initCode(pk *mldsa.PublicKey, precompile common.Address) ([]byte, error) {
+	rt, err := runtimeCode(pk, precompile)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +238,7 @@ func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error
 		runtimeStart = Label("runtime")
 		deploy       = JUMPDEST("deploy")
 	)
-	n := len(runtime) + params.PublicKeySize() // runtime || pk
+	n := len(runtime)
 
 	init := Code{
 		Fn(JUMPI,
