@@ -19,6 +19,8 @@ package mldsatest
 
 import (
 	"crypto/mldsa"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -76,4 +78,13 @@ func MustKey(t *testing.T, params mldsa.Parameters) *mldsa.PrivateKey {
 	sk, err := mldsa.GenerateKey(params)
 	require.NoErrorf(t, err, "mldsa.GenerateKey(%s)", params)
 	return sk
+}
+
+// DrawAndCall draws a key from fns, calls the respective function, and returns
+// the key.
+func DrawAndCall(t *rapid.T, fns map[string]func(), label string) string {
+	// Sorted for determinism, as required for reproducible fuzzing.
+	name := rapid.SampledFrom(slices.Sorted(maps.Keys(fns))).Draw(t, label)
+	fns[name]()
+	return name
 }
