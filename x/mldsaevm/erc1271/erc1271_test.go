@@ -139,28 +139,27 @@ func TestERC1271(t *testing.T) {
 		t.Logf("%s isValidSignature() gas: %d", s.Params(), gas)
 
 		zero := make([]byte, 32)
-		unhappy := rapid.SampledFrom([]string{
-			"wrong hash",
-			"tampered signature",
-			"wrong context length",
-			"trailing bytes",
-			"truncated",
-		}).Draw(t, "unhappy path")
-		switch unhappy {
-		case "wrong hash":
-			hash = common.Hash(mldsatest.NotEqual(t, rapid.Custom(func(t *rapid.T) common.Hash {
-				return common.BytesToHash(rapid.SliceOfN(rapid.Byte(), 32, 32).Draw(t, "h"))
-			}), hash, "wrong hash"))
-		case "tampered signature":
-			i := rapid.IntRange(0, len(s.Sig)-1).Draw(t, "tampered signature byte")
-			sig[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
-		case "wrong context length":
-			sig[len(s.Sig)] = mldsatest.NotEqual(t, rapid.Byte(), byte(len(s.Context)), "wrong context length")
-		case "trailing bytes":
-			sig = append(sig, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "trailing bytes")...)
-		case "truncated":
-			sig = sig[:rapid.IntRange(0, len(sig)-1).Draw(t, "truncate")]
+		corruptions := map[string]func(){
+			"wrong hash": func() {
+				hash = common.Hash(mldsatest.NotEqual(t, rapid.Custom(func(t *rapid.T) common.Hash {
+					return common.BytesToHash(rapid.SliceOfN(rapid.Byte(), 32, 32).Draw(t, "h"))
+				}), hash, "wrong hash"))
+			},
+			"tampered signature": func() {
+				i := rapid.IntRange(0, len(s.Sig)-1).Draw(t, "tampered signature byte")
+				sig[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
+			},
+			"wrong context length": func() {
+				sig[len(s.Sig)] = mldsatest.NotEqual(t, rapid.Byte(), byte(len(s.Context)), "wrong context length")
+			},
+			"trailing bytes": func() {
+				sig = append(sig, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "trailing bytes")...)
+			},
+			"truncated": func() {
+				sig = sig[:rapid.IntRange(0, len(sig)-1).Draw(t, "truncate")]
+			},
 		}
+		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
 		ret, _, err = isValidSignature(t, evm, addr, hash, sig)
 		require.NoErrorf(t, err, "isValidSignature(<%s>)", unhappy)
 		require.Equalf(t, zero, ret, "isValidSignature(<%s>)", unhappy)
@@ -217,20 +216,19 @@ func TestERC1271Constructor(t *testing.T) {
 		arg := s.SK.PublicKey().Bytes()
 		init = init[:len(init)-len(arg)]
 
-		unhappy := rapid.SampledFrom([]string{
-			"truncated",
-			"extra bytes",
-			"other parameters' length",
-		}).Draw(t, "unhappy path")
-		switch unhappy {
-		case "truncated":
-			arg = arg[:rapid.IntRange(0, len(arg)-1).Draw(t, "truncate")]
-		case "extra bytes":
-			arg = append(arg, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "extra")...)
-		case "other parameters' length":
-			other := mldsatest.NotEqual(t, mldsatest.GenParameters, params, "other parameters")
-			arg = make([]byte, other.PublicKeySize())
+		corruptions := map[string]func(){
+			"truncated": func() {
+				arg = arg[:rapid.IntRange(0, len(arg)-1).Draw(t, "truncate")]
+			},
+			"extra bytes": func() {
+				arg = append(arg, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "extra")...)
+			},
+			"other parameters' length": func() {
+				other := mldsatest.NotEqual(t, mldsatest.GenParameters, params, "other parameters")
+				arg = make([]byte, other.PublicKeySize())
+			},
 		}
+		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
 		_, err = deploy(t, evm, slices.Concat(init, arg))
 		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "deploying %s init code with public key of %s", params, unhappy)
 	})

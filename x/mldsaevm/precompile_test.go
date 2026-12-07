@@ -50,34 +50,33 @@ func TestPrecompile(t *testing.T) {
 		offsets.msg = offsets.context + len(s.Context)
 
 		bad := slices.Clone(input)
-		unhappy := rapid.SampledFrom([]string{
-			"wrong parameters",
-			"invalid selector",
-			"tampered signature",
-			"truncated",
-			"wrong context length",
-			"message suffix",
-		}).Draw(t, "unhappy path")
-		switch unhappy {
-		case "wrong parameters":
-			other := mldsatest.NotEqual(t, mldsatest.GenParameters, s.Params(), "wrong parameters")
-			bad[0], _ = paramset.Selector(other)
-		case "invalid selector":
-			bad[0] = mldsatest.NotEqual(t, rapid.Byte(), input[0], "invalid selector")
-		case "tampered signature":
-			i := rapid.IntRange(offsets.sig, offsets.c-1).Draw(t, "tampered signature byte")
-			bad[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
-		case "truncated":
-			// Excludes the last byte of the message as that may be a valid
-			// truncation of an empty message.
-			bad = bad[:rapid.IntRange(0, offsets.msg-1).Draw(t, "truncate")]
-		case "wrong context length":
-			c := mldsatest.NotEqual(t, rapid.Byte(), byte(len(s.Context)), "wrong context length")
-			bad[offsets.c] = c
-		case "message suffix":
-			extra := rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "message suffix")
-			bad = append(bad, extra...)
+		corruptions := map[string]func(){
+			"wrong parameters": func() {
+				other := mldsatest.NotEqual(t, mldsatest.GenParameters, s.Params(), "wrong parameters")
+				bad[0], _ = paramset.Selector(other)
+			},
+			"invalid selector": func() {
+				bad[0] = mldsatest.NotEqual(t, rapid.Byte(), input[0], "invalid selector")
+			},
+			"tampered signature": func() {
+				i := rapid.IntRange(offsets.sig, offsets.c-1).Draw(t, "tampered signature byte")
+				bad[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
+			},
+			"truncated": func() {
+				// Excludes the last byte of the message as that may be a valid
+				// truncation of an empty message.
+				bad = bad[:rapid.IntRange(0, offsets.msg-1).Draw(t, "truncate")]
+			},
+			"wrong context length": func() {
+				c := mldsatest.NotEqual(t, rapid.Byte(), byte(len(s.Context)), "wrong context length")
+				bad[offsets.c] = c
+			},
+			"message suffix": func() {
+				extra := rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "message suffix")
+				bad = append(bad, extra...)
+			},
 		}
+		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
 		got, err = Precompile{}.Run(bad)
 		require.NoErrorf(t, err, "%T.Run(<%s>)", Precompile{}, unhappy)
 		require.Emptyf(t, got, "%T.Run(<%s>)", Precompile{}, unhappy)
