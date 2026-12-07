@@ -50,17 +50,18 @@ func Signature(v mldsaevm.Variant, sig []byte, context string) ([]byte, error) {
 // RuntimeCode returns the code of an ERC-1271 contract that verifies
 // signatures by calling [mldsaevm.Precompile] at the specified address.
 //
-// The code is incomplete as it expects `v || pk` to be appended to it, which
-// is performed by the constructor in [InitCode]. Calls to `isValidSignature()`
-// copy `v || pk` from the contract's own code to avoid `SLOAD` or
-// `EXTCODECOPY`, and to couple the contract's address to a single public key.
+// The code ends with `v` and is incomplete as it expects pk to be appended to
+// it, which is performed by the constructor in [InitCode]. Calls to
+// `isValidSignature()` copy `v || pk` from the contract's own code to avoid
+// `SLOAD` or `EXTCODECOPY`, and to couple the contract's address to a single
+// public key.
 func RuntimeCode(v mldsaevm.Variant, precompile common.Address) (Code, error) {
 	if !v.IsValid() {
 		return nil, fmt.Errorf("invalid %T %d", v, v)
 	}
 
 	const (
-		pubKey           = Label("v || pk") // appended by the constructor
+		pubKey           = Label("v || pk") // pk is appended by the constructor
 		isValidSignature = JUMPDEST("isValidSignature")
 		lengthOK         = JUMPDEST("signature length OK")
 	)
@@ -129,13 +130,14 @@ func RuntimeCode(v mldsaevm.Variant, precompile common.Address) (Code, error) {
 		Fn(RETURN, PUSH0, PUSH(32)),
 
 		Label(pubKey),
+		Raw{byte(v)},
 	}, nil
 }
 
 // InitCode returns the init code of an ERC-1271 contract as described by
 // [RuntimeCode]. The constructor argument, which MUST be appended to the init
-// code, is `v || pk` where pk is a public key of the variant. The constructor
-// reverts if the argument has the wrong length or v doesn't match.
+// code, is a public key of the variant, i.e. [mldsa.PublicKey.Bytes]. The
+// constructor reverts if the argument has the wrong length.
 func InitCode(v mldsaevm.Variant, precompile common.Address) ([]byte, error) {
 	rt, err := RuntimeCode(v, precompile)
 	if err != nil {
@@ -150,19 +152,16 @@ func InitCode(v mldsaevm.Variant, precompile common.Address) ([]byte, error) {
 		runtimeStart = Label("runtime")
 		deploy       = JUMPDEST("deploy")
 	)
-	n := len(runtime) + 1 + v.Parameters().PublicKeySize() // runtime || v || pk
+	n := len(runtime) + v.Parameters().PublicKeySize() // runtime || pk, where runtime ends in v
 
 	init := Code{
-		// Copying before checking allows the `v` check to use MLOAD.
-		Fn(CODECOPY, PUSH0, PUSH(runtimeStart), PUSH(n)),
 		Fn(EQ, CODESIZE, Fn(ADD, PUSH(runtimeStart), PUSH(n))),
-		Fn(EQ, PUSH(byte(v)), Fn(BYTE, PUSH0, Fn(MLOAD, PUSH(len(runtime))))),
-		AND,
 		Fn(JUMPI, PUSH(deploy)),
 		Fn(REVERT, PUSH0, PUSH0),
 
 		JUMPDEST(deploy),
 		stack.SetDepth(0),
+		Fn(CODECOPY, PUSH0, PUSH(runtimeStart), PUSH(n)),
 		Fn(RETURN, PUSH0, PUSH(n)),
 
 		// Tags are absolute so the runtime code is compiled independently
@@ -184,5 +183,5 @@ func DeploymentData(pk *mldsa.PublicKey, precompile common.Address) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	return slices.Concat(init, []byte{byte(v)}, pk.Bytes()), nil
+	return slices.Concat(init, pk.Bytes()), nil
 }

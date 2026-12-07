@@ -201,19 +201,17 @@ func TestERC1271Constructor(t *testing.T) {
 		v := mldsatest.GenVariant.Draw(t, "variant")
 		init, err := InitCode(v, precompileAddr)
 		require.NoError(t, err, "InitCode()")
-		pk := rapid.SliceOfN(rapid.Byte(), v.Parameters().PublicKeySize(), v.Parameters().PublicKeySize()).Draw(t, "public key")
-		arg := slices.Concat([]byte{byte(v)}, pk)
+		n := v.Parameters().PublicKeySize()
+		arg := rapid.SliceOfN(rapid.Byte(), n, n).Draw(t, "public key")
 
-		switch rapid.IntRange(0, 3).Draw(t, "unhappy path") {
+		switch rapid.IntRange(0, 2).Draw(t, "unhappy path") {
 		case 0:
-			arg[0] = mldsatest.NotEqual(t, rapid.Byte(), byte(v), "wrong variant")
-		case 1:
 			arg = arg[:rapid.IntRange(0, len(arg)-1).Draw(t, "truncate")]
-		case 2:
+		case 1:
 			arg = append(arg, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "extra")...)
-		case 3:
+		case 2:
 			other := mldsatest.NotEqual(t, mldsatest.GenVariant, v, "other variant")
-			arg = slices.Concat([]byte{byte(other)}, make([]byte, other.Parameters().PublicKeySize()))
+			arg = make([]byte, other.Parameters().PublicKeySize())
 		}
 		_, err = deploy(t, evm, slices.Concat(init, arg))
 		require.ErrorIs(t, err, vm.ErrExecutionReverted)
