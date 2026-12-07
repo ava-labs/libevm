@@ -25,7 +25,6 @@ import (
 	"github.com/ethereum/go-ethereum/core/rawdb"
 	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/core/vm"
-	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/holiman/uint256"
 	"github.com/stretchr/testify/require"
@@ -101,10 +100,9 @@ func isValidSignature(t require.TestingT, evm *vm.EVM, contract common.Address, 
 	return ret, gas - left, err
 }
 
+// magicWord is the ERC-1271 magic value, 0x1626ba7e, as a left-aligned word.
 func magicWord() []byte {
-	w := make([]byte, 32)
-	copy(w, crypto.Keccak256([]byte("isValidSignature(bytes32,bytes)"))[:4])
-	return w
+	return []byte{0x16, 0x26, 0xba, 0x7e, 31: 0}
 }
 
 func TestERC1271(t *testing.T) {
