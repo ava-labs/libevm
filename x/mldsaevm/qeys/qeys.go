@@ -206,6 +206,8 @@ func InitCode(pk *mldsa.PublicKey, precompile common.Address) ([]byte, error) {
 			PUSH(deploy),
 			Fn(AND,
 				Fn(ISZERO, CALLVALUE),
+				// Only fails if something other than InitCode(), e.g. a factory,
+				// replaces pk with bytes of the wrong length.
 				Fn(EQ,
 					CODESIZE,
 					Fn(ADD, PUSH(runtimeStart), PUSH(n)),
