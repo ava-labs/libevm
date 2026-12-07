@@ -108,9 +108,17 @@ func magicWord() []byte {
 }
 
 func TestERC1271(t *testing.T) {
+	rapid.Check(t, erc1271Prop(t))
+}
+
+func FuzzERC1271(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(erc1271Prop(f)))
+}
+
+func erc1271Prop(t testing.TB) func(*rapid.T) {
 	evm := newEVM(t)
 
-	rapid.Check(t, func(t *rapid.T) {
+	return func(t *rapid.T) {
 		snap := evm.StateDB.Snapshot()
 		defer evm.StateDB.RevertToSnapshot(snap)
 
@@ -163,16 +171,24 @@ func TestERC1271(t *testing.T) {
 		ret, _, err = isValidSignature(t, evm, addr, hash, sig)
 		require.NoErrorf(t, err, "isValidSignature(<%s>)", unhappy)
 		require.Equalf(t, zero, ret, "isValidSignature(<%s>)", unhappy)
-	})
+	}
 }
 
 // TestERC1271TrailingBytes demonstrates why the ERC-1271 contract MUST check
 // the length of the signature: the precompile treats trailing bytes as a
 // prefix of the hash.
 func TestERC1271TrailingBytes(t *testing.T) {
+	rapid.Check(t, erc1271TrailingBytesProp(t))
+}
+
+func FuzzERC1271TrailingBytes(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(erc1271TrailingBytesProp(f)))
+}
+
+func erc1271TrailingBytesProp(t testing.TB) func(*rapid.T) {
 	evm := newEVM(t)
 
-	rapid.Check(t, func(t *rapid.T) {
+	return func(t *rapid.T) {
 		snap := evm.StateDB.Snapshot()
 		defer evm.StateDB.RevertToSnapshot(snap)
 
@@ -199,13 +215,21 @@ func TestERC1271TrailingBytes(t *testing.T) {
 		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
 		require.NoError(t, err, "isValidSignature(<trailing bytes>)")
 		require.Equal(t, make([]byte, 32), ret, "isValidSignature(<trailing bytes>)")
-	})
+	}
 }
 
 func TestERC1271Constructor(t *testing.T) {
+	rapid.Check(t, erc1271ConstructorProp(t))
+}
+
+func FuzzERC1271Constructor(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(erc1271ConstructorProp(f)))
+}
+
+func erc1271ConstructorProp(t testing.TB) func(*rapid.T) {
 	evm := newEVM(t)
 
-	rapid.Check(t, func(t *rapid.T) {
+	return func(t *rapid.T) {
 		snap := evm.StateDB.Snapshot()
 		defer evm.StateDB.RevertToSnapshot(snap)
 
@@ -231,7 +255,7 @@ func TestERC1271Constructor(t *testing.T) {
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
 		_, err = deploy(t, evm, slices.Concat(init, arg))
 		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "deploying %s init code with public key of %s", params, unhappy)
-	})
+	}
 }
 
 func TestERC1271WrongSelector(t *testing.T) {

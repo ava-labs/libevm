@@ -30,7 +30,15 @@ import (
 )
 
 func TestPrecompile(t *testing.T) {
-	rapid.Check(t, func(t *rapid.T) {
+	rapid.Check(t, precompileProp(t))
+}
+
+func FuzzPrecompile(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(precompileProp(f)))
+}
+
+func precompileProp(testing.TB) func(*rapid.T) {
+	return func(t *rapid.T) {
 		s := mldsatest.DrawSigned(t, rapid.SliceOf(rapid.Byte()))
 
 		input, err := Input(s.SK.PublicKey(), s.Sig, s.Context, s.Msg)
@@ -83,5 +91,5 @@ func TestPrecompile(t *testing.T) {
 		got, err = Precompile{}.Run(bad)
 		require.NoErrorf(t, err, "%T.Run(<%s>)", Precompile{}, unhappy)
 		require.Emptyf(t, got, "%T.Run(<%s>)", Precompile{}, unhappy)
-	})
+	}
 }
