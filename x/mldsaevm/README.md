@@ -41,7 +41,7 @@ Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty
 
 ## ERC-1271 contract
 
-The contract is written in [SpecOps](https://github.com/arr4n/specops) and compiled by `erc1271.InitCode()`.
+The contract is written in [SpecOps](https://github.com/arr4n/specops), compiled by `erc1271.InitCode()`, and tested against a production EVM implementation.
 
 `isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded key, otherwise zero. `signature` MUST be exactly `sig || c || context`, as built by `erc1271.Signature()`; any other length is rejected.
 
@@ -70,7 +70,3 @@ tx := types.NewTx(&types.DynamicFeeTx{
 sig, err := sk.Sign(nil, hash[:], &mldsa.Options{Context: context})
 signature, err := erc1271.Signature(sk.PublicKey().Parameters(), sig, context)
 ```
-
-## Testing
-
-Tests deploy the compiled contracts to a go-ethereum EVM with the precompile injected into `vm.PrecompiledContractsCancun`. The module is independent of libevm itself, which would otherwise conflict with go-ethereum, imported by SpecOps.
