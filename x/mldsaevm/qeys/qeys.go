@@ -106,8 +106,6 @@ func initCode(params mldsa.Parameters, precompile common.Address) ([]byte, error
 				),
 			),
 		),
-		// Every JUMPI is followed by [stack.ExpectDepth], mirrored by
-		// [stack.SetDepth] after the respective JUMPDEST.
 		stack.ExpectDepth(0),
 		// else
 		Fn(REVERT, PUSH0, PUSH0),
@@ -198,6 +196,8 @@ func runtimeCode(params mldsa.Parameters, precompile common.Address) (Code, erro
 				),
 			),
 		),
+		// Every JUMPI is followed by [stack.ExpectDepth], mirrored by
+		// [stack.SetDepth] after the respective JUMPDEST.
 		stack.ExpectDepth(0),
 		// else
 		Fn(REVERT, PUSH0, PUSH0),
