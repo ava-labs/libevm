@@ -36,8 +36,7 @@ func TestPrecompile(t *testing.T) {
 		input, err := Input(s.SK.PublicKey(), s.Sig, s.Context, s.Msg)
 		require.NoErrorf(t, err, "Input(%s public key, ...)", s.Params())
 
-		valid := make([]byte, 32)
-		valid[31] = 1
+		valid := []byte{31: 1}
 		got, err := Precompile{}.Run(input)
 		require.NoErrorf(t, err, "%T.Run(<valid input>)", Precompile{})
 		require.Equalf(t, valid, got, "%T.Run(<valid input>)", Precompile{})
