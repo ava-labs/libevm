@@ -54,11 +54,17 @@ The contract is written in [SpecOps](https://github.com/arr4n/specops) and compi
 import (
 	"crypto/mldsa"
 
+	"github.com/ava-labs/libevm/core/types"
 	"github.com/ava-labs/libevm/x/mldsaevm/erc1271"
 )
 
 // Deployment
 initCode, err := erc1271.InitCode(sk.PublicKey(), precompileAddress)
+tx := types.NewTx(&types.DynamicFeeTx{
+	To:   nil, // contract deployment
+	Data: initCode,
+	// ...
+})
 
 // Signing; the message MUST be the hash passed to isValidSignature()
 sig, err := sk.Sign(nil, hash[:], &mldsa.Options{Context: context})
