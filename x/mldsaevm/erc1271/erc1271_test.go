@@ -17,7 +17,6 @@
 package erc1271_test
 
 import (
-	"crypto/mldsa"
 	"slices"
 	"testing"
 
@@ -37,13 +36,6 @@ import (
 
 	. "github.com/ava-labs/libevm/x/mldsaevm/erc1271"
 )
-
-// selector returns the byte selecting the parameters in precompile input.
-func selector(t require.TestingT, p mldsa.Parameters) byte {
-	s, ok := mldsaevm.Selector(p)
-	require.Truef(t, ok, "mldsaevm.Selector(%s)", p)
-	return s
-}
 
 func TestMagicValue(t *testing.T) {
 	require.Equal(t, crypto.Keccak256([]byte(IsValidSignatureSig))[:4], MagicValue[:])
@@ -134,7 +126,7 @@ func TestERC1271(t *testing.T) {
 		require.NoError(t, err, "deploy")
 
 		code := evm.StateDB.GetCode(addr)
-		require.Equal(t, slices.Concat([]byte{selector(t, s.Params)}, s.PK.Bytes()), code[len(code)-1-s.Params.PublicKeySize():], "deployed code suffix")
+		require.Equal(t, slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params)}, s.PK.Bytes()), code[len(code)-1-s.Params.PublicKeySize():], "deployed code suffix")
 
 		sig, err := Signature(s.Params, s.Sig, s.Context)
 		require.NoError(t, err, "Signature()")
@@ -184,7 +176,9 @@ func TestERC1271TrailingBytes(t *testing.T) {
 		require.NoError(t, err, "Signature()")
 		sig = append(sig, prefix...)
 
-		got, err := mldsaevm.Precompile{}.Run(slices.Concat([]byte{selector(t, s.Params)}, s.PK.Bytes(), sig, hash[:]))
+		// The input that the contract would build without a length check.
+		input := slices.Concat([]byte{mldsatest.PrecompileSelector(t, s.Params)}, s.PK.Bytes(), sig, hash[:])
+		got, err := mldsaevm.Precompile{}.Run(input)
 		require.NoError(t, err)
 		require.NotEmpty(t, got, "precompile accepts trailing bytes as message prefix")
 

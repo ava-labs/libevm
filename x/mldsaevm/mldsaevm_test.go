@@ -29,11 +29,10 @@ import (
 	. "github.com/ava-labs/libevm/x/mldsaevm"
 )
 
-func TestSelector(t *testing.T) {
+func TestPrecompileInputSelector(t *testing.T) {
 	for _, p := range mldsatest.Parameters() {
-		sel, ok := Selector(p)
-		require.Truef(t, ok, "Selector(%s)", p)
-		require.Equalf(t, p.String(), fmt.Sprintf("ML-DSA-%d", sel), "Selector(%s)", p)
+		sel := mldsatest.PrecompileSelector(t, p)
+		require.Equalf(t, p.String(), fmt.Sprintf("ML-DSA-%d", sel), "PrecompileInput(%s key, ...)[0]", p)
 	}
 }
 
@@ -62,7 +61,7 @@ func TestPrecompile(t *testing.T) {
 		switch rapid.IntRange(0, 5).Draw(t, "unhappy path") {
 		case 0:
 			other := mldsatest.NotEqual(t, mldsatest.GenParameters, s.Params, "wrong parameters")
-			bad[0], _ = Selector(other)
+			bad[0] = mldsatest.PrecompileSelector(t, other)
 		case 1:
 			bad[0] = mldsatest.NotEqual(t, rapid.Byte(), input[0], "invalid selector")
 		case 2:

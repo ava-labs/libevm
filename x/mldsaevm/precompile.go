@@ -32,7 +32,8 @@ const maxContextLength = 255
 //
 // Input is the concatenation of:
 //
-//   - 1 byte: the parameter-set selector; see [Selector];
+//   - 1 byte: the parameter-set selector: 44, 65, or 87 for ML-DSA-44,
+//     ML-DSA-65, or ML-DSA-87, respectively;
 //   - p bytes: the public key, where p is [mldsa.Parameters.PublicKeySize];
 //   - s bytes: the signature, where s is [mldsa.Parameters.SignatureSize];
 //   - 1 byte: c, the length of the context string;
@@ -53,9 +54,9 @@ var bySelector = map[byte]mldsa.Parameters{
 	87: mldsa.MLDSA87(),
 }
 
-// Selector returns the byte that selects the parameter set in [Precompile]
-// input: 44, 65, or 87 for ML-DSA-44, ML-DSA-65, or ML-DSA-87, respectively.
-func Selector(p mldsa.Parameters) (byte, bool) {
+// selector returns the byte that selects the parameter set in [Precompile]
+// input.
+func selector(p mldsa.Parameters) (byte, bool) {
 	for s, q := range bySelector {
 		if q == p {
 			return s, true
@@ -72,7 +73,7 @@ func (Precompile) RequiredGas(input []byte) uint64 {
 
 // Run verifies the signature encoded in the input; see [Precompile].
 func (Precompile) Run(input []byte) ([]byte, error) {
-	if !Verify(input) {
+	if !verify(input) {
 		return nil, nil
 	}
 	out := make([]byte, 32)
@@ -80,9 +81,9 @@ func (Precompile) Run(input []byte) ([]byte, error) {
 	return out, nil
 }
 
-// Verify returns whether input, as described by [Precompile], encodes a valid
+// verify returns whether input, as described by [Precompile], encodes a valid
 // signature.
-func Verify(input []byte) bool {
+func verify(input []byte) bool {
 	if len(input) == 0 {
 		return false
 	}
@@ -116,7 +117,7 @@ func Verify(input []byte) bool {
 // signature over msg, with the context string, by pk.
 func PrecompileInput(pk *mldsa.PublicKey, sig []byte, context string, msg []byte) ([]byte, error) {
 	params := pk.Parameters()
-	sel, ok := Selector(params)
+	sel, ok := selector(params)
 	if !ok {
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
 	}

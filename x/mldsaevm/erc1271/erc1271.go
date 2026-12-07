@@ -35,9 +35,8 @@ var MagicValue = [4]byte{0x16, 0x26, 0xba, 0x7e}
 
 // selector returns the byte that selects the parameter set in
 // [github.com/ava-labs/libevm/x/mldsaevm.Precompile] input. It deliberately
-// duplicates [github.com/ava-labs/libevm/x/mldsaevm.Selector] so this package
-// needn't depend on the precompile's module; end-to-end tests detect any
-// divergence.
+// duplicates the precompile's mapping so this package needn't depend on the
+// precompile's module; end-to-end tests detect any divergence.
 func selector(p mldsa.Parameters) (byte, error) {
 	switch p {
 	case mldsa.MLDSA44():
