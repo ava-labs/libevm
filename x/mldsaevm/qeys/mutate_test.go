@@ -66,6 +66,7 @@ func TestMutations(t *testing.T) {
 		deploy := deployMutant(m)
 		testQeyWrongSelector(t, deploy)
 		testQeyMissingPrecompile(t, deploy)
+		testQeyMisbehavingPrecompile(t, deploy)
 		rapid.Check(t, qeyNonZeroValueProp(t, deploy))
 		rapid.Check(t, qeyProp(t, deploy))
 		rapid.Check(t, qeyTrailingBytesProp(t, deploy))

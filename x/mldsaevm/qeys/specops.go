@@ -88,8 +88,6 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 	)
 	typedKeyLen := 1 + params.PublicKeySize() // v || pk
 
-	const mloadCheckIsRedundant = "the precompile returns 32 bytes iff the signature is valid so the MLOAD check is defence in depth"
-
 	return Code{
 		Fn(JUMPI,
 			PUSH(sigCheckJumpDest),
@@ -179,16 +177,13 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 				),
 				mut.Fn( // 1 iff all true, so MUL keeps or zeroes magicValue
 					mut.Swappable(AND).
-						With(mut.Tolerate(stackSuccess, // STATICCALL did not revert
-							mut.ReplacedBy(Inverted(DUP4)).Because("the precompile never reverts with 32 bytes of return data so the success check is defence in depth"),
-						)).Because("the success flag is then duplicated from the result of AND, leaving an unused stack item"),
+						With(stackSuccess). // STATICCALL did not revert
+						Because("AND instead consumes the success flag directly and DUP copies the identical result, leaving an unused stack item"),
 					mut.Fn(
-						mut.Swappable(mut.Tolerate(AND, mut.ReplacedBy(OR).Because(mloadCheckIsRedundant))).
-							With(Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes))).Because(mloadCheckIsRedundant),
-						mut.Fn( // valid signature per precompile result
-							mut.Swappable(EQ).With(Fn(MLOAD, PUSH0)).Because(mloadCheckIsRedundant),
-							PUSH(1),
-						),
+						mut.Swappable(AND).
+							With(Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes))).
+							Because("AND instead combines the success flag with the MLOAD check, which DUP copies for the outer AND with an identical result, leaving an unused stack item"),
+						Fn(EQ, Fn(MLOAD, PUSH0), PUSH(1)), // valid signature per precompile result
 					),
 				),
 			),
