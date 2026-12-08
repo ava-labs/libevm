@@ -170,7 +170,7 @@ func TestTestTolerances(t *testing.T) {
 			Fn(MSTORE,
 				PUSH0,
 				Fn(
-					specopsmut.Tolerate(EQ, specopsmut.Tolerance{Match: specopsmut.ReplacedBy(LT), Reason: eqReason}),
+					specopsmut.Tolerate(EQ, specopsmut.ReplacedBy(eqReason, LT)),
 					Fn(ADD, specopsmut.Tolerate(CALLVALUE, tol), PUSH(1)),
 					PUSH(42),
 				),
@@ -186,17 +186,17 @@ func TestTestTolerances(t *testing.T) {
 	}{
 		{
 			name:       "all used",
-			tolerance:  specopsmut.Tolerance{Match: specopsmut.ReplacedBy(specopsmut.Any()), Reason: "anything"},
+			tolerance:  specopsmut.ReplacedBy("anything", specopsmut.Any()),
 			wantErrors: nil,
 		},
 		{
 			name:       "unused",
-			tolerance:  specopsmut.Tolerance{Match: specopsmut.ReplacedBy(SUB), Reason: unusedReason},
+			tolerance:  specopsmut.ReplacedBy(unusedReason, SUB),
 			wantErrors: []string{unusedReason, "didn't tolerate"},
 		},
 		{
 			name:       "empty reason",
-			tolerance:  specopsmut.Tolerance{Match: specopsmut.ReplacedBy(specopsmut.Any())},
+			tolerance:  specopsmut.ReplacedBy("", specopsmut.Any()),
 			wantErrors: []string{"empty Reason"},
 		},
 		{

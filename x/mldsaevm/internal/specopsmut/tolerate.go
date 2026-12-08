@@ -59,12 +59,15 @@ func ToleratePermute(reason string, bcs ...types.Bytecoder) types.BytecodeHolder
 	}
 }
 
-// ReplacedBy returns a Matcher of [Replacement]s by any of the Bytecoders, of
-// which [Any] matches every Replacement. Pushes are matched by value,
-// irrespective of the arguments' types, so `PUSH(1)` matches
+// ReplacedBy returns a Tolerance of [Replacement]s by any of the Bytecoders,
+// for the specified reason. [Any] matches every Replacement. Pushes are matched
+// by value, irrespective of the arguments' types, so `PUSH(1)` matches
 // `PUSH(uint256.NewInt(1))`.
-func ReplacedBy(to ...types.Bytecoder) Matcher {
-	return replacedBy(slices.Clone(to))
+func ReplacedBy(reason string, to ...types.Bytecoder) Tolerance {
+	return Tolerance{
+		Match:  replacedBy(slices.Clone(to)),
+		Reason: reason,
+	}
 }
 
 // Any returns a Bytecoder that, in an annotation, matches every Bytecoder. It

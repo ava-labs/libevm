@@ -96,10 +96,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 				Fn(ISZERO, CALLVALUE),
 				Fn(EQ,
 					Fn(
-						Tolerate(SHR, Tolerance{
-							Match:  ReplacedBy(SAR),
-							Reason: "the selector's most significant bit is 0 so it can't be matched by a sign-extended word",
-						}),
+						Tolerate(SHR, ReplacedBy("the selector's most significant bit is 0 so it can't be matched by a sign-extended word", SAR)),
 						PUSH(wordBits-bits(selectorBytes)),
 						Fn(CALLDATALOAD, PUSH0),
 					),
@@ -112,10 +109,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		stack.ExpectDepth(0),
 		// else
 		Fn(REVERT,
-			Tolerate(PUSH0, Tolerance{
-				Match:  ReplacedBy(Any()),
-				Reason: "the offset of zero-length data is irrelevant",
-			}),
+			Tolerate(PUSH0, ReplacedBy("the offset of zero-length data is irrelevant", Any())),
 			PUSH0,
 		),
 
@@ -143,10 +137,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		stack.ExpectDepth(2), // [payloadPos, payloadLen]
 		// else
 		Fn(RETURN, // zero, i.e. not the magic value
-			Tolerate(PUSH0, Tolerance{
-				Match:  ReplacedBy(Any()),
-				Reason: "memory is yet to be written so is all zero",
-			}),
+			Tolerate(PUSH0, ReplacedBy("memory is yet to be written so is all zero", Any())),
 			PUSH(wordBytes),
 		),
 
@@ -157,10 +148,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 			Fn(CODECOPY,
 				PUSH0,
 				PUSH(typedKeyPos),
-				Tolerate(PUSH(typedKeyLen), Tolerance{
-					Match:  ReplacedBy(PUSH(typedKeyLen + 1)),
-					Reason: "the extra byte is overwritten by the payload",
-				}),
+				Tolerate(PUSH(typedKeyLen), ReplacedBy("the extra byte is overwritten by the payload", PUSH(typedKeyLen+1))),
 			),
 			Fn(CALLDATACOPY, PUSH(typedKeyLen), stackPayloadPos, stackPayloadLen),
 			Fn(MSTORE,
@@ -169,17 +157,11 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 			),
 		),
 		Fn(STATICCALL,
-			Tolerate(GAS, Tolerance{
-				Match:  ReplacedBy(Any()),
-				Reason: "the precompile is yet to be priced so any amount of gas suffices",
-			}),
+			Tolerate(GAS, ReplacedBy("the precompile is yet to be priced so any amount of gas suffices", Any())),
 			PUSH(precompile),
 			PUSH0, Fn(ADD, PUSH(typedKeyLen+hashBytes), stackPayloadLen), // (len(v || pk) + len(hash)) + len(sig || c || context)
 			PUSH0,
-			Tolerate(PUSH(precompileResultBytes), Tolerance{
-				Match:  ReplacedBy(PUSH(precompileResultBytes + 1)),
-				Reason: "at most RETURNDATASIZE bytes are copied",
-			}),
+			Tolerate(PUSH(precompileResultBytes), ReplacedBy("at most RETURNDATASIZE bytes are copied", PUSH(precompileResultBytes+1))),
 		), // success
 		stack.ExpectDepth(3), // [payloadPos, payloadLen, success]
 
@@ -189,20 +171,14 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		Fn(MSTORE,
 			PUSH0,
 			Fn(
-				Tolerate(MUL, Tolerance{
-					Match:  ReplacedBy(DIV),
-					Reason: "the multiplier is 0 or 1, and DIV by 0 returns 0",
-				}),
+				Tolerate(MUL, ReplacedBy("the multiplier is 0 or 1, and DIV by 0 returns 0", DIV)),
 				Fn(SHL, // magicValue
 					PUSH(wordBits-bits(selectorBytes)),
 					PUSHSelector(isValidSignatureSig),
 				),
 				Fn(AND, // 1 iff all true, so MUL keeps or zeroes magicValue
 					Tolerate(stackSuccess, // STATICCALL did not revert
-						Tolerance{
-							Match:  ReplacedBy(Inverted(DUP4)),
-							Reason: "the precompile never reverts with 32 bytes of return data so the success check is defence in depth",
-						},
+						ReplacedBy("the precompile never reverts with 32 bytes of return data so the success check is defence in depth", Inverted(DUP4)),
 						Tolerance{
 							Match:  Swapped(),
 							Reason: "the success flag is then duplicated from the result of AND, leaving an unused stack item",
@@ -210,7 +186,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 					),
 					Fn(
 						Tolerate(AND,
-							Tolerance{Match: ReplacedBy(OR), Reason: mloadCheckIsRedundant},
+							ReplacedBy(mloadCheckIsRedundant, OR),
 							Tolerance{Match: Swapped(), Reason: mloadCheckIsRedundant},
 						),
 						Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes)),
