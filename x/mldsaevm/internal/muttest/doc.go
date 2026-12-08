@@ -14,11 +14,11 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-// Package specopsmuttest tests [mut.Mutant]s of [specops.Code].
+// Package muttest tests [mut.Mutant]s of [specops.Code].
 //
 // [Test] runs a test against every Mutant of a Code and fails if any Mutant
 // survives without being tolerated, or if any tolerance is unused.
-package specopsmuttest
+package muttest
 
 import (
 	"github.com/arr4n/specops"
