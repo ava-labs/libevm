@@ -92,11 +92,6 @@ func (anything) Bytecode() ([]byte, error) {
 	return nil, errors.New("mut.Any() compiled; MUST only be used in annotations")
 }
 
-// Swapped returns a Matcher of all [Swap]s.
-func Swapped() Matcher {
-	return swapped{}
-}
-
 // Tolerances returns all Tolerances annotated on c, as used for [Mutant]s of
 // c. Pointers are returned to allow for comparison with
 // [Mutant.Tolerance].

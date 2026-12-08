@@ -177,23 +177,16 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 					PUSH(wordBits-bits(selectorBytes)),
 					PUSHSelector(isValidSignatureSig),
 				),
-				Fn(AND, // 1 iff all true, so MUL keeps or zeroes magicValue
-					mut.Tolerate(stackSuccess, // STATICCALL did not revert
-						mut.ReplacedBy(Inverted(DUP4)).Because("the precompile never reverts with 32 bytes of return data so the success check is defence in depth"),
-						mut.Tolerance{
-							Match:  mut.Swapped(),
-							Reason: "the success flag is then duplicated from the result of AND, leaving an unused stack item",
-						},
-					),
-					Fn(
-						mut.Tolerate(AND,
-							mut.ReplacedBy(OR).Because(mloadCheckIsRedundant),
-							mut.Tolerance{Match: mut.Swapped(), Reason: mloadCheckIsRedundant},
-						),
-						Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes)),
-						Fn( // valid signature per precompile result
-							mut.Tolerate(EQ, mut.Tolerance{Match: mut.Swapped(), Reason: mloadCheckIsRedundant}),
-							Fn(MLOAD, PUSH0),
+				mut.Fn( // 1 iff all true, so MUL keeps or zeroes magicValue
+					mut.Swappable(AND).
+						With(mut.Tolerate(stackSuccess, // STATICCALL did not revert
+							mut.ReplacedBy(Inverted(DUP4)).Because("the precompile never reverts with 32 bytes of return data so the success check is defence in depth"),
+						)).Because("the success flag is then duplicated from the result of AND, leaving an unused stack item"),
+					mut.Fn(
+						mut.Swappable(mut.Tolerate(AND, mut.ReplacedBy(OR).Because(mloadCheckIsRedundant))).
+							With(Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes))).Because(mloadCheckIsRedundant),
+						mut.Fn( // valid signature per precompile result
+							mut.Swappable(EQ).With(Fn(MLOAD, PUSH0)).Because(mloadCheckIsRedundant),
 							PUSH(1),
 						),
 					),

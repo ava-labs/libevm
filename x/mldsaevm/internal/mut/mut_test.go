@@ -127,12 +127,9 @@ func annotated() Code {
 		),
 		Fn(RETURN,
 			mut.Tolerate(PUSH(2), mut.ReplacedBy(PUSH(3)).Because("plus one")),
-			Fn(
-				mut.Tolerate(ADD,
-					mut.ReplacedBy(SUB, MUL).Because("sub or mul"),
-					mut.Tolerance{Match: mut.Swapped(), Reason: "swap"},
-				),
-				Fn(MLOAD, PUSH(64)),
+			mut.Fn(
+				mut.Swappable(mut.Tolerate(ADD, mut.ReplacedBy(SUB, MUL).Because("sub or mul"))).
+					With(Fn(MLOAD, PUSH(64))).Because("swap"),
 				mut.Tolerate(Fn(ISZERO, CODESIZE), mut.ReplacedBy(mut.Any()).Because("anything within")),
 			),
 		),
@@ -264,18 +261,6 @@ func TestReplacedBy(t *testing.T) {
 			match:  mut.ReplacedBy(MUL, mut.Any()),
 			change: mut.Replacement{From: ADD, To: SUB},
 			want:   true,
-		},
-		{
-			name:   "swap",
-			match:  mut.Swapped(),
-			change: mut.Swap{First: ADD, Second: SUB},
-			want:   true,
-		},
-		{
-			name:   "not a replacement",
-			match:  mut.Swapped(),
-			change: mut.Replacement{From: ADD, To: SUB},
-			want:   false,
 		},
 	}
 
