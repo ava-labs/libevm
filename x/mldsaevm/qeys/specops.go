@@ -97,7 +97,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 				Fn(ISZERO, CALLVALUE),
 				Fn(EQ,
 					Fn(
-						mut.Tolerate(SHR, mut.ReplacedBy("the selector's most significant bit is 0 so it can't be matched by a sign-extended word", SAR)),
+						mut.Tolerate(SHR, mut.ReplacedBy(SAR).Because("the selector's most significant bit is 0 so it can't be matched by a sign-extended word")),
 						PUSH(wordBits-bits(selectorBytes)),
 						Fn(CALLDATALOAD, PUSH0),
 					),
@@ -110,7 +110,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		stack.ExpectDepth(0),
 		// else
 		Fn(REVERT,
-			mut.Tolerate(PUSH0, mut.ReplacedBy("the offset of zero-length data is irrelevant", mut.Any())),
+			mut.Tolerate(PUSH0, mut.ReplacedBy(mut.Any()).Because("the offset of zero-length data is irrelevant")),
 			PUSH0,
 		),
 
@@ -138,7 +138,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		stack.ExpectDepth(2), // [payloadPos, payloadLen]
 		// else
 		Fn(RETURN, // zero, i.e. not the magic value
-			mut.Tolerate(PUSH0, mut.ReplacedBy("memory is yet to be written so is all zero", mut.Any())),
+			mut.Tolerate(PUSH0, mut.ReplacedBy(mut.Any()).Because("memory is yet to be written so is all zero")),
 			PUSH(wordBytes),
 		),
 
@@ -149,7 +149,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 			Fn(CODECOPY,
 				PUSH0,
 				PUSH(typedKeyPos),
-				mut.Tolerate(PUSH(typedKeyLen), mut.ReplacedBy("the extra byte is overwritten by the payload", PUSH(typedKeyLen+1))),
+				mut.Tolerate(PUSH(typedKeyLen), mut.ReplacedBy(PUSH(typedKeyLen+1)).Because("the extra byte is overwritten by the payload")),
 			),
 			Fn(CALLDATACOPY, PUSH(typedKeyLen), stackPayloadPos, stackPayloadLen),
 			Fn(MSTORE,
@@ -158,11 +158,11 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 			),
 		),
 		Fn(STATICCALL,
-			mut.Tolerate(GAS, mut.ReplacedBy("the precompile is yet to be priced so any amount of gas suffices", mut.Any())),
+			mut.Tolerate(GAS, mut.ReplacedBy(mut.Any()).Because("the precompile is yet to be priced so any amount of gas suffices")),
 			PUSH(precompile),
 			PUSH0, Fn(ADD, PUSH(typedKeyLen+hashBytes), stackPayloadLen), // (len(v || pk) + len(hash)) + len(sig || c || context)
 			PUSH0,
-			mut.Tolerate(PUSH(precompileResultBytes), mut.ReplacedBy("at most RETURNDATASIZE bytes are copied", PUSH(precompileResultBytes+1))),
+			mut.Tolerate(PUSH(precompileResultBytes), mut.ReplacedBy(PUSH(precompileResultBytes+1)).Because("at most RETURNDATASIZE bytes are copied")),
 		), // success
 		stack.ExpectDepth(3), // [payloadPos, payloadLen, success]
 
@@ -172,14 +172,14 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		Fn(MSTORE,
 			PUSH0,
 			Fn(
-				mut.Tolerate(MUL, mut.ReplacedBy("the multiplier is 0 or 1, and DIV by 0 returns 0", DIV)),
+				mut.Tolerate(MUL, mut.ReplacedBy(DIV).Because("the multiplier is 0 or 1, and DIV by 0 returns 0")),
 				Fn(SHL, // magicValue
 					PUSH(wordBits-bits(selectorBytes)),
 					PUSHSelector(isValidSignatureSig),
 				),
 				Fn(AND, // 1 iff all true, so MUL keeps or zeroes magicValue
 					mut.Tolerate(stackSuccess, // STATICCALL did not revert
-						mut.ReplacedBy("the precompile never reverts with 32 bytes of return data so the success check is defence in depth", Inverted(DUP4)),
+						mut.ReplacedBy(Inverted(DUP4)).Because("the precompile never reverts with 32 bytes of return data so the success check is defence in depth"),
 						mut.Tolerance{
 							Match:  mut.Swapped(),
 							Reason: "the success flag is then duplicated from the result of AND, leaving an unused stack item",
@@ -187,7 +187,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 					),
 					Fn(
 						mut.Tolerate(AND,
-							mut.ReplacedBy(mloadCheckIsRedundant, OR),
+							mut.ReplacedBy(OR).Because(mloadCheckIsRedundant),
 							mut.Tolerance{Match: mut.Swapped(), Reason: mloadCheckIsRedundant},
 						),
 						Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes)),

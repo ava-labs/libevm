@@ -59,15 +59,25 @@ func ToleratePermute(reason string, bcs ...types.Bytecoder) types.BytecodeHolder
 	}
 }
 
-// ReplacedBy returns a Tolerance of [Replacement]s by any of the Bytecoders,
-// for the specified reason. [Any] matches every Replacement. Pushes are matched
-// by value, irrespective of the arguments' types, so `PUSH(1)` matches
+// ReplacedBy returns a Matcher of [Replacement]s by any of the Bytecoders, of
+// which [Any] matches every Replacement. Pushes are matched by value,
+// irrespective of the arguments' types, so `PUSH(1)` matches
 // `PUSH(uint256.NewInt(1))`.
-func ReplacedBy(reason string, to ...types.Bytecoder) Tolerance {
-	return Tolerance{
-		Match:  replacedBy(slices.Clone(to)),
-		Reason: reason,
-	}
+//
+// Use [ReplacementMatcher.Because] to convert the Matcher into a Tolerance.
+func ReplacedBy(to ...types.Bytecoder) ReplacementMatcher {
+	return ReplacementMatcher{slices.Clone(to)}
+}
+
+// A ReplacementMatcher is a [Matcher] returned by [ReplacedBy].
+type ReplacementMatcher struct {
+	to []types.Bytecoder
+}
+
+// Because returns a Tolerance of the Replacements matched by m, for the
+// specified reason.
+func (m ReplacementMatcher) Because(reason string) Tolerance {
+	return Tolerance{Match: m, Reason: reason}
 }
 
 // Any returns a Bytecoder that, in an annotation, matches every Bytecoder. It
@@ -150,14 +160,13 @@ func (p permutable) Bytecoders() []types.Bytecoder {
 	return p.code
 }
 
-type replacedBy []types.Bytecoder
-
-func (r replacedBy) Matches(c Change) bool {
+// Matches reports whether c is a Replacement by any of m's Bytecoders.
+func (m ReplacementMatcher) Matches(c Change) bool {
 	rep, ok := c.(Replacement)
 	if !ok {
 		return false
 	}
-	return slices.ContainsFunc(r, func(to types.Bytecoder) bool {
+	return slices.ContainsFunc(m.to, func(to types.Bytecoder) bool {
 		return to == Any() || equivalent(to, rep.To)
 	})
 }
