@@ -21,7 +21,6 @@ import (
 	"crypto/mldsa"
 	"maps"
 	"slices"
-	"testing"
 
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
@@ -73,7 +72,10 @@ func NotEqual[T comparable](t *rapid.T, gen *rapid.Generator[T], not T, label st
 }
 
 // MustKey generates a random key with the parameters.
-func MustKey(t *testing.T, params mldsa.Parameters) *mldsa.PrivateKey {
+func MustKey(t interface {
+	require.TestingT
+	Helper()
+}, params mldsa.Parameters) *mldsa.PrivateKey {
 	t.Helper()
 	sk, err := mldsa.GenerateKey(params)
 	require.NoErrorf(t, err, "mldsa.GenerateKey(%s)", params)

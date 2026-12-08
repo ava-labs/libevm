@@ -1,0 +1,263 @@
+// Copyright 2026 the libevm authors.
+//
+// The libevm additions to go-ethereum are free software: you can redistribute
+// them and/or modify them under the terms of the GNU Lesser General Public License
+// as published by the Free Software Foundation, either version 3 of the License,
+// or (at your option) any later version.
+//
+// The libevm additions are distributed in the hope that they will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Lesser
+// General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public License
+// along with the go-ethereum library. If not, see
+// <http://www.gnu.org/licenses/>.
+
+package specopsmuttest
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"runtime"
+	"sync"
+	"testing"
+
+	"github.com/arr4n/specops"
+)
+
+// EnvVar is the environment variable that MUST be non-empty for [Test] to run;
+// otherwise it skips the test.
+const EnvVar = "SPECOPS_MUTATION_TESTS"
+
+// TB is the interface passed to tests of Mutants. Its method set is identical
+// to that of `rapid.TB` so any TB can be passed to `rapid.Check()`, and it is a
+// superset of `require.TestingT`.
+type TB interface {
+	Helper()
+	Name() string
+	Log(args ...any)
+	Logf(format string, args ...any)
+	Error(args ...any)
+	Errorf(format string, args ...any)
+	Fatal(args ...any)
+	Fatalf(format string, args ...any)
+	Fail()
+	FailNow()
+	Failed() bool
+	Skip(args ...any)
+	Skipf(format string, args ...any)
+	SkipNow()
+}
+
+// A Status is the outcome of testing a [Mutant].
+type Status int
+
+// Statuses of tested [Mutant]s.
+const (
+	// Killed Mutants failed the test.
+	Killed Status = iota + 1
+	// Survived Mutants passed the test.
+	Survived
+	// NotViable Mutants failed to compile, e.g. because of a stack assertion.
+	NotViable
+	// Equivalent Mutants compile to the same bytecode as the original.
+	Equivalent
+	// Duplicate Mutants compile to the same bytecode as an earlier Mutant.
+	Duplicate
+	// Skipped Mutants were skipped by the test.
+	Skipped
+)
+
+// String returns the name of the Status.
+func (s Status) String() string {
+	switch s {
+	case Killed:
+		return "KILLED"
+	case Survived:
+		return "SURVIVED"
+	case NotViable:
+		return "NOT VIABLE"
+	case Equivalent:
+		return "EQUIVALENT"
+	case Duplicate:
+		return "DUPLICATE"
+	case Skipped:
+		return "SKIPPED"
+	default:
+		return fmt.Sprintf("Status(%d)", int(s))
+	}
+}
+
+// A Result is the outcome of testing a [Mutant].
+type Result struct {
+	Mutant
+	Status Status
+	// Output is the test's log output, or the compilation error if NotViable.
+	Output string
+}
+
+// Test runs test against every viable Mutant of ref that compiles to bytecode
+// differing from that of ref and of all other Mutants. Tests are run
+// concurrently; test MUST derive the code under test by calling
+// [Mutant.Apply].
+//
+// Test skips t unless the [EnvVar] environment variable is non-empty.
+func Test(t *testing.T, ref specops.Code, test func(TB, Mutant)) []Result {
+	t.Helper()
+	if os.Getenv(EnvVar) == "" {
+		t.Skipf("Set %s to run mutation tests", EnvVar)
+	}
+
+	orig, err := ref.Compile()
+	if err != nil {
+		t.Fatalf("%T.Compile() of reference code: %v", ref, err)
+	}
+	compiled := map[string]bool{string(orig): true}
+
+	mutants := Mutants(ref)
+	results := make([]Result, len(mutants))
+	var run []int
+	for i, m := range mutants {
+		r := &results[i]
+		r.Mutant = m
+
+		code, err := m.Apply(ref)
+		if err != nil {
+			t.Fatalf("%v.Apply(<reference code>): %v", m, err)
+		}
+		bytecode, err := code.Compile()
+		switch {
+		case err != nil:
+			r.Status = NotViable
+			r.Output = err.Error()
+		case bytes.Equal(bytecode, orig):
+			r.Status = Equivalent
+		case compiled[string(bytecode)]:
+			r.Status = Duplicate
+		default:
+			compiled[string(bytecode)] = true
+			run = append(run, i)
+		}
+	}
+
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, runtime.GOMAXPROCS(0))
+	for _, i := range run {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			r := &results[i]
+			rec := &recorder{name: fmt.Sprintf("%s/mutant-%d", t.Name(), i)}
+			rec.run(func() { test(rec, r.Mutant) })
+
+			r.Output = rec.out.String()
+			switch {
+			case rec.skipped:
+				r.Status = Skipped
+			case rec.failed:
+				r.Status = Killed
+			default:
+				r.Status = Survived
+			}
+		}()
+	}
+	wg.Wait()
+	return results
+}
+
+// A recorder is a [TB] that records failures instead of reporting them.
+type recorder struct {
+	name string
+
+	mu      sync.Mutex
+	out     bytes.Buffer
+	failed  bool
+	skipped bool
+}
+
+var _ TB = (*recorder)(nil)
+
+// run calls fn in a new goroutine, as required for FailNow() and SkipNow(),
+// treating a panic as a failure.
+func (r *recorder) run(fn func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() {
+			if p := recover(); p != nil {
+				r.Errorf("panic: %v", p)
+			}
+		}()
+		fn()
+	}()
+	<-done
+}
+
+func (r *recorder) Helper()      {}
+func (r *recorder) Name() string { return r.name }
+
+func (r *recorder) Log(args ...any)                 { r.log(fmt.Sprintln(args...)) }
+func (r *recorder) Logf(format string, args ...any) { r.log(fmt.Sprintf(format, args...) + "\n") }
+
+func (r *recorder) log(s string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.out.WriteString(s)
+}
+
+func (r *recorder) Error(args ...any) {
+	r.Log(args...)
+	r.Fail()
+}
+
+func (r *recorder) Errorf(format string, args ...any) {
+	r.Logf(format, args...)
+	r.Fail()
+}
+
+func (r *recorder) Fatal(args ...any) {
+	r.Log(args...)
+	r.FailNow()
+}
+
+func (r *recorder) Fatalf(format string, args ...any) {
+	r.Logf(format, args...)
+	r.FailNow()
+}
+
+func (r *recorder) Fail() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.failed = true
+}
+
+func (r *recorder) FailNow() {
+	r.Fail()
+	runtime.Goexit()
+}
+
+func (r *recorder) Failed() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.failed
+}
+
+func (r *recorder) Skip(args ...any) {
+	r.Log(args...)
+	r.SkipNow()
+}
+
+func (r *recorder) Skipf(format string, args ...any) {
+	r.Logf(format, args...)
+	r.SkipNow()
+}
+
+func (r *recorder) SkipNow() {
+	r.mu.Lock()
+	r.skipped = true
+	r.mu.Unlock()
+	runtime.Goexit()
+}
