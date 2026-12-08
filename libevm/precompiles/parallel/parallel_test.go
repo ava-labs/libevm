@@ -27,7 +27,7 @@ import (
 	"testing"
 	"time"
 
-	gocmp "github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/holiman/uint256"
 	"github.com/stretchr/testify/require"
@@ -114,7 +114,7 @@ func (r *recorder) Prefetch(sdb libevm.StateReader, tx IndexedTx, cd commonData)
 }
 
 func (r *recorder) Process(sdb vm.StateDB, tx IndexedTx, cd commonData, data prefetched) recorded {
-	if diff := gocmp.Diff(cd, data.common); diff != "" {
+	if diff := cmp.Diff(cd, data.common); diff != "" {
 		r.tb.Errorf("Mismatched CommonData propagation to Handler methods; diff (-Process, +Prefetch):\n%s", diff)
 	}
 
@@ -162,7 +162,7 @@ func (r *recorder) PostProcess(cd commonData, res Results[recorded]) aggregated 
 	}
 
 	if len(out.txOrder) > 0 {
-		if diff := gocmp.Diff(cd, out.txOrder[0].Result.Common); diff != "" {
+		if diff := cmp.Diff(cd, out.txOrder[0].Result.Common); diff != "" {
 			r.tb.Errorf("Mismatched CommonData propagation to Handler methods; diff (-PostProcess, +Process):\n%s", diff)
 		}
 	}
@@ -316,7 +316,7 @@ func TestProcessor(t *testing.T) {
 					t.Errorf("Result(%d) got ok %t; want %t", i, gotOK, wantOK)
 					continue
 				}
-				if diff := gocmp.Diff(want, got.Result); diff != "" {
+				if diff := cmp.Diff(want, got.Result); diff != "" {
 					t.Errorf("Result(%d) diff (-want +got):\n%s", i, diff)
 				}
 			}
@@ -336,7 +336,7 @@ func TestProcessor(t *testing.T) {
 				name string
 				want []TxResult[recorded]
 				got  []TxResult[recorded]
-				opt  gocmp.Option
+				opt  cmp.Option
 			}{
 				{
 					name: "in_transaction_order",
@@ -359,13 +359,13 @@ func TestProcessor(t *testing.T) {
 			}
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
-					opts := gocmp.Options{
+					opts := cmp.Options{
 						tt.opt,
-						gocmp.Comparer(func(a, b *types.Transaction) bool {
+						cmp.Comparer(func(a, b *types.Transaction) bool {
 							return a.Hash() == b.Hash()
 						}),
 					}
-					if diff := gocmp.Diff(tt.want, tt.got, opts); diff != "" {
+					if diff := cmp.Diff(tt.want, tt.got, opts); diff != "" {
 						t.Errorf("handler.PostProcess() argument diff (-want +got):\n%s", diff)
 					}
 				})
@@ -453,7 +453,7 @@ func TestPriorityDispatchAndDelivery(t *testing.T) {
 				if action == "processed" && workers != 1 {
 					continue
 				}
-				if diff := gocmp.Diff(wantOrder, got); diff != "" {
+				if diff := cmp.Diff(wantOrder, got); diff != "" {
 					t.Errorf("Prioritised transactions %s out of order; indices diff (-want +got):\n%s", action, diff)
 				}
 			}
@@ -504,7 +504,7 @@ func TestIntegration(t *testing.T) {
 		wantReturnData [][]byte
 		wantReceipts   types.Receipts
 	)
-	ignore := gocmp.Options{
+	ignore := cmp.Options{
 		cmpopts.IgnoreFields(
 			types.Receipt{},
 			"PostState", "CumulativeGasUsed", "BlockNumber", "BlockHash", "Bloom",
@@ -593,7 +593,7 @@ func TestIntegration(t *testing.T) {
 
 			got, err := core.ApplyMessage(evm, msg, &pool)
 			require.NoError(t, err, "core.ApplyMessage()")
-			if diff := gocmp.Diff(wantReturnData[i], got.ReturnData, cmpopts.EquateEmpty()); diff != "" {
+			if diff := cmp.Diff(wantReturnData[i], got.ReturnData, cmpopts.EquateEmpty()); diff != "" {
 				t.Errorf("Return data from precompile (-want +got):\n%s", diff)
 			}
 		})
@@ -615,7 +615,7 @@ func TestIntegration(t *testing.T) {
 	}
 	sut.FinishBlock(state, block, receipts)
 
-	if diff := gocmp.Diff(wantReceipts, handler.gotReceipts, ignore); diff != "" {
+	if diff := cmp.Diff(wantReceipts, handler.gotReceipts, ignore); diff != "" {
 		t.Errorf("%T diff (-want +got):\n%s", receipts, diff)
 	}
 }
@@ -625,7 +625,7 @@ type expensive struct {
 	gasCost uint64
 }
 
-func (e expensive) Schedule(IndexedTx, int) (Schedule, bool)            { return Schedule{Gas: e.gasCost}, true }
+func (e expensive) Schedule(IndexedTx, int) (Schedule, bool) { return Schedule{Gas: e.gasCost}, true }
 
 func TestTotalCost(t *testing.T) {
 	tx := types.NewTx(&types.LegacyTx{

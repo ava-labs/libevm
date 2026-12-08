@@ -78,7 +78,6 @@ type result[T any] struct {
 	val *T
 }
 
-
 // New constructs a new [Processor] with the specified number of concurrent
 // prefetching and processing workers. As prefetching is typically IO-bound, it
 // is reasonable to have more prefetchers than processors. The number of
