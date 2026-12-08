@@ -14,9 +14,10 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package qeys_test
+package qeys
 
 import (
+	"crypto/mldsa"
 	"slices"
 	"testing"
 
@@ -33,8 +34,6 @@ import (
 	"github.com/ava-labs/libevm/x/mldsaevm"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
-
-	. "github.com/ava-labs/libevm/x/mldsaevm/qeys"
 )
 
 var precompileAddr = common.BytesToAddress([]byte("ML-DSA precompile"))
@@ -69,9 +68,30 @@ var (
 	caller   = vm.AccountRef(common.BytesToAddress([]byte("caller")))
 )
 
-func deploy(t require.TestingT, evm *vm.EVM, data []byte) (common.Address, error) {
+func create(evm *vm.EVM, data []byte) (common.Address, error) {
 	_, addr, _, err := evm.Create(deployer, data, 30e6, uint256.NewInt(0))
 	return addr, err
+}
+
+// A tb is the subset of [testing.TB] required by tests that are reused for
+// mutation testing.
+type tb interface {
+	require.TestingT
+	Helper()
+}
+
+// A deployFunc deploys a Qey's runtime code, returning its address. Tests of
+// runtime behaviour accept a deployFunc so they can be reused for mutation
+// testing.
+type deployFunc func(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, precompile common.Address) common.Address
+
+// deployInitCode deploys the output of [InitCode].
+func deployInitCode(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, precompile common.Address) common.Address {
+	data, err := InitCode(pk, precompile)
+	require.NoErrorf(t, err, "InitCode(%s public key, ...)", pk.Parameters())
+	addr, err := create(evm, data)
+	require.NoError(t, err, "deploying InitCode() output")
+	return addr
 }
 
 var isValidSignatureABI abi.Method
@@ -109,28 +129,23 @@ func magicWord() []byte {
 	return []byte{0x16, 0x26, 0xba, 0x7e, 31: 0}
 }
 
-func TestQey(t *testing.T) {
-	rapid.Check(t, qeyProp(t))
+func TestQeyDeployedCode(t *testing.T) {
+	rapid.Check(t, qeyDeployedCodeProp(t))
 }
 
-func FuzzQey(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(qeyProp(f)))
+func FuzzQeyDeployedCode(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(qeyDeployedCodeProp(f)))
 }
 
-func qeyProp(t testing.TB) func(*rapid.T) {
+func qeyDeployedCodeProp(t require.TestingT) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
 		snap := evm.StateDB.Snapshot()
 		defer evm.StateDB.RevertToSnapshot(snap)
 
-		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 32, 32))
-		hash := common.BytesToHash(s.Msg)
-
-		data, err := InitCode(s.SK.PublicKey(), precompileAddr)
-		require.NoErrorf(t, err, "InitCode(%s public key, ...)", s.Params())
-		addr, err := deploy(t, evm, data)
-		require.NoError(t, err, "deploying InitCode() output")
+		s := mldsatest.DrawSigned(t, rapid.Just([]byte{}))
+		addr := deployInitCode(t, evm, s.SK.PublicKey(), precompileAddr)
 
 		wantHash, err := CodeHash(s.SK.PublicKey(), precompileAddr)
 		require.NoErrorf(t, err, "CodeHash(%s public key, ...)", s.Params())
@@ -139,6 +154,27 @@ func qeyProp(t testing.TB) func(*rapid.T) {
 		code := evm.StateDB.GetCode(addr)
 		v, _ := paramset.Selector(s.Params())
 		require.Equal(t, slices.Concat([]byte{v}, s.SK.PublicKey().Bytes()), code[len(code)-1-s.Params().PublicKeySize():], "deployed code suffix; want selector || public key")
+	}
+}
+
+func TestQey(t *testing.T) {
+	rapid.Check(t, qeyProp(t, deployInitCode))
+}
+
+func FuzzQey(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(qeyProp(f, deployInitCode)))
+}
+
+func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
+	evm := newEVM(t)
+
+	return func(t *rapid.T) {
+		snap := evm.StateDB.Snapshot()
+		defer evm.StateDB.RevertToSnapshot(snap)
+
+		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 32, 32))
+		hash := common.BytesToHash(s.Msg)
+		addr := deploy(t, evm, s.SK.PublicKey(), precompileAddr)
 
 		sig, err := Signature(s.Params(), s.Sig, s.Context)
 		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
@@ -180,14 +216,14 @@ func qeyProp(t testing.TB) func(*rapid.T) {
 // the length of the signature: the precompile treats trailing bytes as a
 // prefix of the hash.
 func TestQeyTrailingBytes(t *testing.T) {
-	rapid.Check(t, qeyTrailingBytesProp(t))
+	rapid.Check(t, qeyTrailingBytesProp(t, deployInitCode))
 }
 
 func FuzzQeyTrailingBytes(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(qeyTrailingBytesProp(f)))
+	f.Fuzz(rapid.MakeFuzz(qeyTrailingBytesProp(f, deployInitCode)))
 }
 
-func qeyTrailingBytesProp(t testing.TB) func(*rapid.T) {
+func qeyTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -209,11 +245,7 @@ func qeyTrailingBytesProp(t testing.TB) func(*rapid.T) {
 		require.NoErrorf(t, err, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
 		require.NotEmptyf(t, got, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
 
-		data, err := InitCode(s.SK.PublicKey(), precompileAddr)
-		require.NoErrorf(t, err, "InitCode(%s public key, ...)", s.Params())
-		addr, err := deploy(t, evm, data)
-		require.NoError(t, err, "deploying InitCode() output")
-
+		addr := deploy(t, evm, s.SK.PublicKey(), precompileAddr)
 		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
 		require.NoError(t, err, "isValidSignature(<trailing bytes>)")
 		require.Equal(t, make([]byte, 32), ret, "isValidSignature(<trailing bytes>)")
@@ -228,7 +260,7 @@ func FuzzQeyConstructor(f *testing.F) {
 	f.Fuzz(rapid.MakeFuzz(qeyConstructorProp(f)))
 }
 
-func qeyConstructorProp(t testing.TB) func(*rapid.T) {
+func qeyConstructorProp(t require.TestingT) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -255,39 +287,50 @@ func qeyConstructorProp(t testing.TB) func(*rapid.T) {
 			},
 		}
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
-		_, err = deploy(t, evm, slices.Concat(init, arg))
+		_, err = create(evm, slices.Concat(init, arg))
 		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "deploying %s init code with public key of %s", params, unhappy)
 	}
 }
 
 func TestQeyWrongSelector(t *testing.T) {
+	testQeyWrongSelector(t, deployInitCode)
+}
+
+func testQeyWrongSelector(t tb, deploy deployFunc) {
 	evm := newEVM(t)
 	for _, params := range paramset.All() {
-		data, err := InitCode(mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
-		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
-		addr, err := deploy(t, evm, data)
-		require.NoError(t, err, "deploying InitCode() output")
+		addr := deploy(t, evm, mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
 
 		calldata := []byte{0xde, 0xad, 0xbe, 0xef}
-		_, _, err = evm.StaticCall(caller, addr, calldata, 1e6)
+		_, _, err := evm.StaticCall(caller, addr, calldata, 1e6)
 		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.StaticCall(..., %#x, ...)", evm, calldata)
 	}
 }
 
+func TestQeyConstructorNonZeroValue(t *testing.T) {
+	evm := newEVM(t)
+	value := uint256.NewInt(1)
+
+	for _, params := range paramset.All() {
+		data, err := InitCode(mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
+		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
+
+		_, _, _, err = evm.Create(deployer, data, 30e6, value)
+		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.Create(..., <InitCode() output>, ..., value = %v)", evm, value)
+	}
+}
+
 func TestQeyNonZeroValue(t *testing.T) {
+	testQeyNonZeroValue(t, deployInitCode)
+}
+
+func testQeyNonZeroValue(t tb, deploy deployFunc) {
 	evm := newEVM(t)
 	value := uint256.NewInt(1)
 
 	for _, params := range paramset.All() {
 		sk := mldsatest.MustKey(t, params)
-		data, err := InitCode(sk.PublicKey(), precompileAddr)
-		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
-
-		_, _, _, err = evm.Create(deployer, data, 30e6, value)
-		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.Create(..., <InitCode() output>, ..., value = %v)", evm, value)
-
-		addr, err := deploy(t, evm, data)
-		require.NoError(t, err, "deploying InitCode() output")
+		addr := deploy(t, evm, sk.PublicKey(), precompileAddr)
 
 		var hash common.Hash
 		raw, err := sk.Sign(nil, hash[:], nil)
@@ -307,15 +350,16 @@ func TestQeyNonZeroValue(t *testing.T) {
 }
 
 func TestQeyMissingPrecompile(t *testing.T) {
+	testQeyMissingPrecompile(t, deployInitCode)
+}
+
+func testQeyMissingPrecompile(t tb, deploy deployFunc) {
 	evm := newEVM(t)
 	missing := common.BytesToAddress([]byte("no precompile here"))
 
 	for _, params := range paramset.All() {
 		sk := mldsatest.MustKey(t, params)
-		data, err := InitCode(sk.PublicKey(), missing)
-		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
-		addr, err := deploy(t, evm, data)
-		require.NoError(t, err, "deploying InitCode() output")
+		addr := deploy(t, evm, sk.PublicKey(), missing)
 
 		var hash common.Hash
 		raw, err := sk.Sign(nil, hash[:], nil)
