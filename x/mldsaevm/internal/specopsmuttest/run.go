@@ -68,6 +68,9 @@ const (
 	Duplicate
 	// Skipped Mutants were skipped by the test.
 	Skipped
+	// ApplyFailed Mutants couldn't be applied to the code under test, which
+	// indicates a bug in the test or the mutation harness.
+	ApplyFailed
 )
 
 // String returns the name of the Status.
@@ -85,6 +88,8 @@ func (s Status) String() string {
 		return "DUPLICATE"
 	case Skipped:
 		return "SKIPPED"
+	case ApplyFailed:
+		return "APPLY FAILED"
 	default:
 		return fmt.Sprintf("Status(%d)", int(s))
 	}
@@ -101,7 +106,8 @@ type Result struct {
 // Test runs test against every viable Mutant of ref that compiles to bytecode
 // differing from that of ref and of all other Mutants. Tests are run
 // concurrently; test MUST derive the code under test by calling
-// [Mutant.Apply].
+// [Mutant.Apply], an error from which ends the test with a status of
+// [ApplyFailed] instead of [Killed].
 //
 // Test skips t unless the [EnvVar] environment variable is non-empty.
 func Test(t *testing.T, ref specops.Code, test func(TB, Mutant)) []Result {
@@ -151,10 +157,14 @@ func Test(t *testing.T, ref specops.Code, test func(TB, Mutant)) []Result {
 			defer func() { <-sem; wg.Done() }()
 			r := &results[i]
 			rec := &recorder{name: fmt.Sprintf("%s/mutant-%d", t.Name(), i)}
-			rec.run(func() { test(rec, r.Mutant) })
+			m := r.Mutant
+			m.onApplyError = rec.applyFailed
+			rec.run(func() { test(rec, m) })
 
 			r.Output = rec.out.String()
 			switch {
+			case rec.applyErr:
+				r.Status = ApplyFailed
 			case rec.skipped:
 				r.Status = Skipped
 			case rec.failed:
@@ -172,10 +182,11 @@ func Test(t *testing.T, ref specops.Code, test func(TB, Mutant)) []Result {
 type recorder struct {
 	name string
 
-	mu      sync.Mutex
-	out     bytes.Buffer
-	failed  bool
-	skipped bool
+	mu       sync.Mutex
+	out      bytes.Buffer
+	failed   bool
+	skipped  bool
+	applyErr bool
 }
 
 var _ TB = (*recorder)(nil)
@@ -253,6 +264,15 @@ func (r *recorder) Skip(args ...any) {
 func (r *recorder) Skipf(format string, args ...any) {
 	r.Logf(format, args...)
 	r.SkipNow()
+}
+
+// applyFailed records err and ends the test, without marking it as failed.
+func (r *recorder) applyFailed(err error) {
+	r.Logf("%T.Apply(): %v", Mutant{}, err)
+	r.mu.Lock()
+	r.applyErr = true
+	r.mu.Unlock()
+	runtime.Goexit()
 }
 
 func (r *recorder) SkipNow() {

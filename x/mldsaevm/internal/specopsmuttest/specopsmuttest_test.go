@@ -19,6 +19,8 @@ package specopsmuttest_test
 import (
 	"bytes"
 	"flag"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -136,19 +138,70 @@ func TestTest(t *testing.T) {
 				require.NoErrorf(t, err, "%v.Apply(<reference>).Compile()", m)
 				tt.test(tb, bc)
 			})
-
-			var tested int
-			for _, r := range results {
-				switch r.Status {
-				case specopsmuttest.NotViable, specopsmuttest.Equivalent, specopsmuttest.Duplicate:
-					continue
-				}
-				tested++
-				require.Equalf(t, tt.want, r.Status, "%v", r.Mutant)
-			}
-			require.NotZero(t, tested, "tested mutants")
+			requireStatuses(t, results, tt.want)
 		})
 	}
+
+	t.Run("apply to different structure", func(t *testing.T) {
+		other := Code{Raw{0}, Raw{1}, Raw{2}, Raw{3}}
+		results := specopsmuttest.Test(t, ref, func(tb specopsmuttest.TB, m specopsmuttest.Mutant) {
+			_, err := m.Apply(other)
+			tb.Errorf("%v.Apply(<different structure>) returned %v; MUST end test", m, err)
+		})
+		requireStatuses(t, results, specopsmuttest.ApplyFailed)
+	})
+}
+
+func requireStatuses(t *testing.T, results []specopsmuttest.Result, want specopsmuttest.Status) {
+	t.Helper()
+	var tested int
+	for _, r := range results {
+		switch r.Status {
+		case specopsmuttest.NotViable, specopsmuttest.Equivalent, specopsmuttest.Duplicate:
+			continue
+		}
+		tested++
+		require.Equalf(t, want, r.Status, "%v", r.Mutant)
+	}
+	require.NotZero(t, tested, "tested mutants")
+}
+
+func TestApplyStructureMismatch(t *testing.T) {
+	ref := code()
+	mismatched := relabel(ref)
+	for _, m := range specopsmuttest.Mutants(ref) {
+		parent := ref
+		for _, i := range m.Path {
+			parent = parent[i].(Code)
+		}
+		changed := []int{m.Index}
+		if strings.HasPrefix(m.Change, "swap ") {
+			changed = append(changed, m.Index+1)
+		}
+		if !slices.ContainsFunc(changed, func(i int) bool {
+			_, isCode := parent[i].(Code)
+			return !isCode
+		}) {
+			continue // relabel() doesn't change Code types
+		}
+
+		_, err := m.Apply(mismatched)
+		require.Errorf(t, err, "%v.Apply(<same nesting, different element types>)", m)
+	}
+}
+
+// relabel returns a copy of c with the same nesting but every non-Code element
+// replaced with a Raw.
+func relabel(c Code) Code {
+	out := make(Code, len(c))
+	for i, bc := range c {
+		if child, ok := bc.(Code); ok {
+			out[i] = relabel(child)
+			continue
+		}
+		out[i] = Raw{0}
+	}
+	return out
 }
 
 func setFlag(t *testing.T, name, value string) {
