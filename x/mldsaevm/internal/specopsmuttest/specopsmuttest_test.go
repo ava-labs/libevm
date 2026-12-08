@@ -17,10 +17,10 @@
 package specopsmuttest_test
 
 import (
-	"bytes"
 	"flag"
-	"slices"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -28,8 +28,11 @@ import (
 
 	. "github.com/arr4n/specops" //lint:ignore ST1001 SpecOps DSL is designed to be dot-imported
 
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmut"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmuttest"
 )
+
+var _ rapid.TB = specopsmuttest.TB(nil)
 
 func code() Code {
 	return Code{
@@ -38,35 +41,18 @@ func code() Code {
 	}
 }
 
-func TestMutants(t *testing.T) {
-	ref := code()
-	orig, err := ref.Compile()
-	require.NoError(t, err, "Compile() reference")
+// errorRecorder is a [testing.TB] that records, instead of reporting, calls to
+// Errorf.
+type errorRecorder struct {
+	*testing.T
+	mu     sync.Mutex
+	errors []string
+}
 
-	var changes []string
-	for _, m := range specopsmuttest.Mutants(ref) {
-		changes = append(changes, m.Change)
-		mutant, err := m.Apply(ref)
-		require.NoErrorf(t, err, "%v.Apply(<reference>)", m)
-
-		got, err := ref.Compile()
-		require.NoError(t, err, "Compile() reference after Apply()")
-		require.Equalf(t, orig, got, "reference bytecode after %v.Apply(); MUST NOT be modified", m)
-
-		if bc, err := mutant.Compile(); err == nil {
-			require.Falsef(t, bytes.Equal(orig, bc), "%v compiles to the reference bytecode", m)
-		}
-	}
-
-	for _, want := range []string{
-		"EQ → LT",
-		"CALLVALUE → CALLDATASIZE",
-		"PUSH(0x2a) → +1",
-		"RETURN → REVERT",
-	} {
-		require.Containsf(t, changes, want, "%T.Change values", specopsmuttest.Mutant{})
-	}
-	require.NotContainsf(t, changes, "swap PUSH(0x2a) ↔ CALLVALUE", "%T.Change values; swapping commutative operands is an equivalent mutation", specopsmuttest.Mutant{})
+func (r *errorRecorder) Errorf(format string, args ...any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.errors = append(r.errors, fmt.Sprintf(format, args...))
 }
 
 func TestTest(t *testing.T) {
@@ -80,9 +66,10 @@ func TestTest(t *testing.T) {
 	require.NoError(t, err, "Compile() reference")
 
 	tests := []struct {
-		name string
-		test func(specopsmuttest.TB, []byte)
-		want specopsmuttest.Status
+		name       string
+		test       func(specopsmuttest.TB, []byte)
+		want       specopsmuttest.Status
+		wantErrors bool
 	}{
 		{
 			name: "require",
@@ -116,9 +103,10 @@ func TestTest(t *testing.T) {
 			want: specopsmuttest.Killed,
 		},
 		{
-			name: "always passes",
-			test: func(specopsmuttest.TB, []byte) {},
-			want: specopsmuttest.Survived,
+			name:       "always passes",
+			test:       func(specopsmuttest.TB, []byte) {},
+			want:       specopsmuttest.Survived,
+			wantErrors: true,
 		},
 		{
 			name: "skip",
@@ -131,7 +119,8 @@ func TestTest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			results := specopsmuttest.Test(t, ref, func(tb specopsmuttest.TB, m specopsmuttest.Mutant) {
+			rec := &errorRecorder{T: t}
+			results := specopsmuttest.Test(rec, ref, func(tb specopsmuttest.TB, m specopsmuttest.Mutant) {
 				mutant, err := m.Apply(ref)
 				require.NoErrorf(t, err, "%v.Apply(<reference>)", m)
 				bc, err := mutant.Compile()
@@ -139,16 +128,19 @@ func TestTest(t *testing.T) {
 				tt.test(tb, bc)
 			})
 			requireStatuses(t, results, tt.want)
+			require.Equalf(t, tt.wantErrors, len(rec.errors) > 0, "%T.Errorf() called; got %q", t, rec.errors)
 		})
 	}
 
 	t.Run("apply to different structure", func(t *testing.T) {
+		rec := &errorRecorder{T: t}
 		other := Code{Raw{0}, Raw{1}, Raw{2}, Raw{3}}
-		results := specopsmuttest.Test(t, ref, func(tb specopsmuttest.TB, m specopsmuttest.Mutant) {
+		results := specopsmuttest.Test(rec, ref, func(tb specopsmuttest.TB, m specopsmuttest.Mutant) {
 			_, err := m.Apply(other)
 			tb.Errorf("%v.Apply(<different structure>) returned %v; MUST end test", m, err)
 		})
 		requireStatuses(t, results, specopsmuttest.ApplyFailed)
+		require.NotEmptyf(t, rec.errors, "%T.Errorf() calls", t)
 	})
 }
 
@@ -166,42 +158,81 @@ func requireStatuses(t *testing.T, results []specopsmuttest.Result, want specops
 	require.NotZero(t, tested, "tested mutants")
 }
 
-func TestApplyStructureMismatch(t *testing.T) {
-	ref := code()
-	mismatched := relabel(ref)
-	for _, m := range specopsmuttest.Mutants(ref) {
-		parent := ref
-		for _, i := range m.Path {
-			parent = parent[i].(Code)
-		}
-		changed := []int{m.Index}
-		if strings.HasPrefix(m.Change, "swap ") {
-			changed = append(changed, m.Index+1)
-		}
-		if !slices.ContainsFunc(changed, func(i int) bool {
-			_, isCode := parent[i].(Code)
-			return !isCode
-		}) {
-			continue // relabel() doesn't change Code types
-		}
+func TestTestTolerances(t *testing.T) {
+	t.Setenv(specopsmuttest.EnvVar, "1")
 
-		_, err := m.Apply(mismatched)
-		require.Errorf(t, err, "%v.Apply(<same nesting, different element types>)", m)
-	}
-}
-
-// relabel returns a copy of c with the same nesting but every non-Code element
-// replaced with a Raw.
-func relabel(c Code) Code {
-	out := make(Code, len(c))
-	for i, bc := range c {
-		if child, ok := bc.(Code); ok {
-			out[i] = relabel(child)
-			continue
+	const (
+		eqReason     = "EQ → LT"
+		unusedReason = "CALLVALUE → SUB"
+	)
+	withTolerance := func(tol specopsmut.Tolerance) Code {
+		return Code{
+			Fn(MSTORE,
+				PUSH0,
+				Fn(
+					specopsmut.Tolerate(EQ, specopsmut.Tolerance{Match: specopsmut.ReplacedBy(LT), Reason: eqReason}),
+					Fn(ADD, specopsmut.Tolerate(CALLVALUE, tol), PUSH(1)),
+					PUSH(42),
+				),
+			),
+			Fn(RETURN, PUSH0, PUSH(32)),
 		}
-		out[i] = Raw{0}
 	}
-	return out
+
+	tests := []struct {
+		name       string
+		tolerance  specopsmut.Tolerance
+		wantErrors []string
+	}{
+		{
+			name:       "all used",
+			tolerance:  specopsmut.Tolerance{Match: specopsmut.ReplacedBy(), Reason: "anything"},
+			wantErrors: nil,
+		},
+		{
+			name:       "unused",
+			tolerance:  specopsmut.Tolerance{Match: specopsmut.ReplacedBy(SUB), Reason: unusedReason},
+			wantErrors: []string{unusedReason, "didn't tolerate"},
+		},
+		{
+			name:       "empty reason",
+			tolerance:  specopsmut.Tolerance{Match: specopsmut.ReplacedBy()},
+			wantErrors: []string{"empty Reason"},
+		},
+		{
+			name:       "nil matcher",
+			tolerance:  specopsmut.Tolerance{Reason: "x"},
+			wantErrors: []string{"nil Matcher"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ref := withTolerance(tt.tolerance)
+			rec := &errorRecorder{T: t}
+			results := specopsmuttest.Test(rec, ref, func(tb specopsmuttest.TB, m specopsmuttest.Mutant) {
+				if _, ok := m.Tolerance(); !ok {
+					tb.FailNow()
+				}
+			})
+
+			var tolerated []string
+			for _, r := range results {
+				if r.Status == specopsmuttest.Tolerated {
+					tolerated = append(tolerated, r.Tolerance.Reason)
+				}
+			}
+			require.Containsf(t, tolerated, eqReason, "%T.Tolerance.Reason of %s results", specopsmuttest.Result{}, specopsmuttest.Tolerated)
+
+			errs := strings.Join(rec.errors, "\n")
+			if len(tt.wantErrors) == 0 {
+				require.Emptyf(t, rec.errors, "%T.Errorf() calls", t)
+			}
+			for _, want := range tt.wantErrors {
+				require.Containsf(t, errs, want, "%T.Errorf() calls", t)
+			}
+		})
+	}
 }
 
 func setFlag(t *testing.T, name, value string) {

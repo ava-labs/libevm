@@ -14,18 +14,21 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-// Package specopsmuttest provides mutation testing of [specops.Code].
+// Package specopsmuttest tests [specopsmut.Mutant]s of [specops.Code].
 //
-// A [Mutant] is a copy of a Code with a single, small change, such as a
-// replaced opcode, an off-by-one pushed value, or a pair of swapped arguments.
-// [Test] runs a test against every Mutant of a Code; a test that fails is said
-// to have killed the Mutant, while a Mutant that passes the test has survived
-// and therefore indicates either a gap in the test or a change that doesn't
-// affect behaviour.
+// [Test] runs a test against every Mutant of a Code and fails if any Mutant
+// survives without being tolerated, or if any tolerance is unused.
 package specopsmuttest
 
-import "github.com/arr4n/specops"
+import (
+	"github.com/arr4n/specops"
 
-// Protects the standard (i.e. non-dot) import of specops, which is required
-// for doc links to resolve.
-var _ = specops.Code{}
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmut"
+)
+
+// Protects the standard (i.e. non-dot) imports, which are required for doc
+// links to resolve.
+var (
+	_ = specops.Code{}
+	_ = specopsmut.Mutant{}
+)
