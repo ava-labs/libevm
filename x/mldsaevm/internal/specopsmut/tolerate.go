@@ -1,0 +1,153 @@
+// Copyright 2026 the libevm authors.
+//
+// The libevm additions to go-ethereum are free software: you can redistribute
+// them and/or modify them under the terms of the GNU Lesser General Public License
+// as published by the Free Software Foundation, either version 3 of the License,
+// or (at your option) any later version.
+//
+// The libevm additions are distributed in the hope that they will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Lesser
+// General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public License
+// along with the go-ethereum library. If not, see
+// <http://www.gnu.org/licenses/>.
+
+package specopsmut
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/arr4n/specops"
+	"github.com/arr4n/specops/types"
+)
+
+// A Tolerance accepts the survival of [Mutant]s whose [Change] is matched.
+type Tolerance struct {
+	Match Matcher
+	// Reason MUST explain why the matched Mutants survive; e.g. why they are
+	// equivalent to the original.
+	Reason string
+}
+
+// A Matcher reports whether a [Change] is tolerated.
+type Matcher interface {
+	Matches(Change) bool
+}
+
+// Tolerate annotates bc with Tolerances. They apply to every [Mutant] that
+// changes bc or anything nested within it, including a [Swap] of bc with an
+// adjacent element.
+//
+// The returned value compiles identically to bc.
+func Tolerate(bc types.Bytecoder, ts ...Tolerance) types.BytecodeHolder {
+	return tolerated{bc, slices.Clone(ts)}
+}
+
+// ToleratePermute returns bcs, annotated such that every [Swap] of two of them
+// is tolerated for the specified reason; e.g. because they have no
+// dependencies on one another.
+//
+// The returned value compiles identically to a [specops.Code] of bcs.
+func ToleratePermute(reason string, bcs ...types.Bytecoder) types.BytecodeHolder {
+	return permutable{
+		code:      slices.Clone(bcs),
+		tolerance: &Tolerance{Match: Swapped(), Reason: reason},
+	}
+}
+
+// ReplacedBy returns a Matcher of [Replacement]s by any of the Bytecoders, or
+// by anything if none are specified. Pushes are matched by value, irrespective
+// of the arguments' types, so `PUSH(1)` matches `PUSH(uint256.NewInt(1))`.
+func ReplacedBy(to ...types.Bytecoder) Matcher {
+	return replacedBy(slices.Clone(to))
+}
+
+// Swapped returns a Matcher of all [Swap]s.
+func Swapped() Matcher {
+	return swapped{}
+}
+
+// Tolerances returns all Tolerances annotated on c, as used for [Mutant]s of
+// c. Pointers are returned to allow for comparison with
+// [Mutant.Tolerance].
+func Tolerances(c specops.Code) []*Tolerance {
+	var ts []*Tolerance
+	var collect func([]types.Bytecoder)
+	collect = func(bcs []types.Bytecoder) {
+		for _, bc := range bcs {
+			switch bc := bc.(type) {
+			case tolerated:
+				ts = append(ts, bc.pointers()...)
+			case permutable:
+				ts = append(ts, bc.tolerance)
+			}
+			if children, _, ok := holder(bc); ok {
+				collect(children)
+			}
+		}
+	}
+	collect(c)
+	return ts
+}
+
+type tolerated struct {
+	bc         types.Bytecoder
+	tolerances []Tolerance
+}
+
+var _ types.BytecodeHolder = tolerated{}
+
+func (t tolerated) Bytecode() ([]byte, error) {
+	return nil, fmt.Errorf("call to %T.Bytecode()", t)
+}
+
+func (t tolerated) Bytecoders() []types.Bytecoder {
+	return []types.Bytecoder{t.bc}
+}
+
+// pointers returns pointers into t.tolerances, which are stable for all copies
+// of t.
+func (t tolerated) pointers() []*Tolerance {
+	ps := make([]*Tolerance, len(t.tolerances))
+	for i := range t.tolerances {
+		ps[i] = &t.tolerances[i]
+	}
+	return ps
+}
+
+type permutable struct {
+	code      []types.Bytecoder
+	tolerance *Tolerance
+}
+
+var _ types.BytecodeHolder = permutable{}
+
+func (p permutable) Bytecode() ([]byte, error) {
+	return nil, fmt.Errorf("call to %T.Bytecode()", p)
+}
+
+func (p permutable) Bytecoders() []types.Bytecoder {
+	return p.code
+}
+
+type replacedBy []types.Bytecoder
+
+func (r replacedBy) Matches(c Change) bool {
+	rep, ok := c.(Replacement)
+	if !ok {
+		return false
+	}
+	return len(r) == 0 || slices.ContainsFunc(r, func(to types.Bytecoder) bool {
+		return equivalent(to, rep.To)
+	})
+}
+
+type swapped struct{}
+
+func (swapped) Matches(c Change) bool {
+	_, ok := c.(Swap)
+	return ok
+}
