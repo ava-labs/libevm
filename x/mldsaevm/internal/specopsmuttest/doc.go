@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-// Package specopsmuttest tests [specopsmut.Mutant]s of [specops.Code].
+// Package specopsmuttest tests [mut.Mutant]s of [specops.Code].
 //
 // [Test] runs a test against every Mutant of a Code and fails if any Mutant
 // survives without being tolerated, or if any tolerance is unused.
@@ -23,12 +23,12 @@ package specopsmuttest
 import (
 	"github.com/arr4n/specops"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmut"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/mut"
 )
 
 // Protects the standard (i.e. non-dot) imports, which are required for doc
 // links to resolve.
 var (
 	_ = specops.Code{}
-	_ = specopsmut.Mutant{}
+	_ = mut.Mutant{}
 )

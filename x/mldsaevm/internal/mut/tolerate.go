@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package specopsmut
+package mut
 
 import (
 	"errors"
@@ -79,7 +79,7 @@ func Any() types.Bytecoder {
 type anything struct{}
 
 func (anything) Bytecode() ([]byte, error) {
-	return nil, errors.New("specopsmut.Any() compiled; MUST only be used in annotations")
+	return nil, errors.New("mut.Any() compiled; MUST only be used in annotations")
 }
 
 // Swapped returns a Matcher of all [Swap]s.

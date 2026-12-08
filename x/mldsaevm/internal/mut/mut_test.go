@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package specopsmut_test
+package mut_test
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ import (
 
 	. "github.com/arr4n/specops" //lint:ignore ST1001 SpecOps DSL is designed to be dot-imported
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmut"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/mut"
 )
 
 func code() Code {
@@ -42,7 +42,7 @@ func TestMutants(t *testing.T) {
 	require.NoError(t, err, "Compile() reference")
 
 	var changes []string
-	for _, m := range specopsmut.Mutants(ref) {
+	for _, m := range mut.Mutants(ref) {
 		changes = append(changes, m.Change.String())
 		mutant, err := m.Apply(ref)
 		require.NoErrorf(t, err, "%v.Apply(<reference>)", m)
@@ -62,15 +62,15 @@ func TestMutants(t *testing.T) {
 		"PUSH(0x2a) → PUSH(0x2b)",
 		"RETURN → REVERT",
 	} {
-		require.Containsf(t, changes, want, "%T.Change values", specopsmut.Mutant{})
+		require.Containsf(t, changes, want, "%T.Change values", mut.Mutant{})
 	}
-	require.NotContainsf(t, changes, "swap PUSH(0x2a) ↔ CALLVALUE", "%T.Change values; swapping commutative operands is an equivalent mutation", specopsmut.Mutant{})
+	require.NotContainsf(t, changes, "swap PUSH(0x2a) ↔ CALLVALUE", "%T.Change values; swapping commutative operands is an equivalent mutation", mut.Mutant{})
 }
 
 func TestApplyStructureMismatch(t *testing.T) {
 	ref := annotated()
 	mismatched := relabel(ref)
-	for _, m := range specopsmut.Mutants(ref) {
+	for _, m := range mut.Mutants(ref) {
 		parent := ref
 		var inAnnotation bool
 		for _, i := range m.Path {
@@ -83,7 +83,7 @@ func TestApplyStructureMismatch(t *testing.T) {
 			continue // relabel() can't rebuild annotations
 		}
 		changed := []int{m.Index}
-		if _, ok := m.Change.(specopsmut.Swap); ok {
+		if _, ok := m.Change.(mut.Swap); ok {
 			changed = append(changed, m.Index+1)
 		}
 		var leaf bool
@@ -121,19 +121,19 @@ func relabel(c Code) Code {
 // annotated returns Code with every kind of annotation.
 func annotated() Code {
 	return Code{
-		specopsmut.ToleratePermute("permute",
+		mut.ToleratePermute("permute",
 			Fn(MSTORE, PUSH(0), CALLVALUE),
 			Fn(MSTORE, PUSH(32), CALLDATASIZE),
 		),
 		Fn(RETURN,
-			specopsmut.Tolerate(PUSH(2), specopsmut.ReplacedBy("plus one", PUSH(3))),
+			mut.Tolerate(PUSH(2), mut.ReplacedBy("plus one", PUSH(3))),
 			Fn(
-				specopsmut.Tolerate(ADD,
-					specopsmut.ReplacedBy("sub or mul", SUB, MUL),
-					specopsmut.Tolerance{Match: specopsmut.Swapped(), Reason: "swap"},
+				mut.Tolerate(ADD,
+					mut.ReplacedBy("sub or mul", SUB, MUL),
+					mut.Tolerance{Match: mut.Swapped(), Reason: "swap"},
 				),
 				Fn(MLOAD, PUSH(64)),
-				specopsmut.Tolerate(Fn(ISZERO, CODESIZE), specopsmut.ReplacedBy("anything within", specopsmut.Any())),
+				mut.Tolerate(Fn(ISZERO, CODESIZE), mut.ReplacedBy("anything within", mut.Any())),
 			),
 		),
 	}
@@ -159,17 +159,17 @@ func TestAnnotationsCompileIdentically(t *testing.T) {
 
 func TestTolerances(t *testing.T) {
 	ref := annotated()
-	declared := make(map[*specopsmut.Tolerance]bool)
-	for _, tol := range specopsmut.Tolerances(ref) {
+	declared := make(map[*mut.Tolerance]bool)
+	for _, tol := range mut.Tolerances(ref) {
 		declared[tol] = true
 	}
-	require.Lenf(t, declared, 5, "specopsmut.Tolerances(...)")
+	require.Lenf(t, declared, 5, "mut.Tolerances(...)")
 
 	got := make(map[string][]string)
-	for _, m := range specopsmut.Mutants(ref) {
+	for _, m := range mut.Mutants(ref) {
 		reason := ""
 		if tol, ok := m.Tolerance(); ok {
-			require.Truef(t, declared[tol], "%v.Tolerance() returned %T not in specopsmut.Tolerances()", m, tol)
+			require.Truef(t, declared[tol], "%v.Tolerance() returned %T not in mut.Tolerances()", m, tol)
 			reason = tol.Reason
 		}
 		got[m.Change.String()] = append(got[m.Change.String()], reason)
@@ -188,93 +188,93 @@ func TestTolerances(t *testing.T) {
 		"ISZERO → <removed>":             "anything within",
 		"MLOAD → CALLDATALOAD":           "",
 	} {
-		require.Equalf(t, []string{want}, got[change], "%T.Reason of %q", specopsmut.Tolerance{}, change)
+		require.Equalf(t, []string{want}, got[change], "%T.Reason of %q", mut.Tolerance{}, change)
 	}
 }
 
 func TestReplacedBy(t *testing.T) {
 	tests := []struct {
 		name   string
-		match  specopsmut.Matcher
-		change specopsmut.Change
+		match  mut.Matcher
+		change mut.Change
 		want   bool
 	}{
 		{
 			name:   "push value regardless of type",
-			match:  specopsmut.ReplacedBy("", PUSH(1)).Match,
-			change: specopsmut.Replacement{From: PUSH0, To: PUSH(*uint256.NewInt(1))},
+			match:  mut.ReplacedBy("", PUSH(1)).Match,
+			change: mut.Replacement{From: PUSH0, To: PUSH(*uint256.NewInt(1))},
 			want:   true,
 		},
 		{
 			name:   "PUSH0 by value",
-			match:  specopsmut.ReplacedBy("", PUSH0).Match,
-			change: specopsmut.Replacement{From: PUSH(1), To: PUSH(*uint256.NewInt(0))},
+			match:  mut.ReplacedBy("", PUSH0).Match,
+			change: mut.Replacement{From: PUSH(1), To: PUSH(*uint256.NewInt(0))},
 			want:   true,
 		},
 		{
 			name:   "different push value",
-			match:  specopsmut.ReplacedBy("", PUSH(1)).Match,
-			change: specopsmut.Replacement{From: PUSH0, To: PUSH(2)},
+			match:  mut.ReplacedBy("", PUSH(1)).Match,
+			change: mut.Replacement{From: PUSH0, To: PUSH(2)},
 			want:   false,
 		},
 		{
 			name:   "same tag",
-			match:  specopsmut.ReplacedBy("", PUSH(Label("x"))).Match,
-			change: specopsmut.Replacement{From: PUSH(Label("y")), To: PUSH(Label("x"))},
+			match:  mut.ReplacedBy("", PUSH(Label("x"))).Match,
+			change: mut.Replacement{From: PUSH(Label("y")), To: PUSH(Label("x"))},
 			want:   true,
 		},
 		{
 			name:   "tag kinds are irrelevant",
-			match:  specopsmut.ReplacedBy("", PUSH(JUMPDEST("x"))).Match,
-			change: specopsmut.Replacement{From: PUSH(Label("y")), To: PUSH(Label("x"))},
+			match:  mut.ReplacedBy("", PUSH(JUMPDEST("x"))).Match,
+			change: mut.Replacement{From: PUSH(Label("y")), To: PUSH(Label("x"))},
 			want:   true,
 		},
 		{
 			name:   "different tag",
-			match:  specopsmut.ReplacedBy("", PUSH(Label("x"))).Match,
-			change: specopsmut.Replacement{From: PUSH(Label("x")), To: PUSH(Label("y"))},
+			match:  mut.ReplacedBy("", PUSH(Label("x"))).Match,
+			change: mut.Replacement{From: PUSH(Label("x")), To: PUSH(Label("y"))},
 			want:   false,
 		},
 		{
 			name:   "removal",
-			match:  specopsmut.ReplacedBy("", Code{}).Match,
-			change: specopsmut.Replacement{From: ISZERO, To: Code{}},
+			match:  mut.ReplacedBy("", Code{}).Match,
+			change: mut.Replacement{From: ISZERO, To: Code{}},
 			want:   true,
 		},
 		{
 			name:   "any replacement",
-			match:  specopsmut.ReplacedBy("", specopsmut.Any()).Match,
-			change: specopsmut.Replacement{From: ADD, To: SUB},
+			match:  mut.ReplacedBy("", mut.Any()).Match,
+			change: mut.Replacement{From: ADD, To: SUB},
 			want:   true,
 		},
 		{
 			name:   "not a swap",
-			match:  specopsmut.ReplacedBy("", specopsmut.Any()).Match,
-			change: specopsmut.Swap{First: ADD, Second: SUB},
+			match:  mut.ReplacedBy("", mut.Any()).Match,
+			change: mut.Swap{First: ADD, Second: SUB},
 			want:   false,
 		},
 		{
 			name:   "nothing specified",
-			match:  specopsmut.ReplacedBy("").Match,
-			change: specopsmut.Replacement{From: ADD, To: SUB},
+			match:  mut.ReplacedBy("").Match,
+			change: mut.Replacement{From: ADD, To: SUB},
 			want:   false,
 		},
 		{
 			name:   "Any among others",
-			match:  specopsmut.ReplacedBy("", MUL, specopsmut.Any()).Match,
-			change: specopsmut.Replacement{From: ADD, To: SUB},
+			match:  mut.ReplacedBy("", MUL, mut.Any()).Match,
+			change: mut.Replacement{From: ADD, To: SUB},
 			want:   true,
 		},
 		{
 			name:   "swap",
-			match:  specopsmut.Swapped(),
-			change: specopsmut.Swap{First: ADD, Second: SUB},
+			match:  mut.Swapped(),
+			change: mut.Swap{First: ADD, Second: SUB},
 			want:   true,
 		},
 		{
 			name:   "not a replacement",
-			match:  specopsmut.Swapped(),
-			change: specopsmut.Replacement{From: ADD, To: SUB},
+			match:  mut.Swapped(),
+			change: mut.Replacement{From: ADD, To: SUB},
 			want:   false,
 		},
 	}
@@ -287,6 +287,6 @@ func TestReplacedBy(t *testing.T) {
 }
 
 func TestAnyDoesNotCompile(t *testing.T) {
-	_, err := Code{specopsmut.Any()}.Compile()
-	require.Errorf(t, err, "%T{specopsmut.Any()}.Compile()", Code{})
+	_, err := Code{mut.Any()}.Compile()
+	require.Errorf(t, err, "%T{mut.Any()}.Compile()", Code{})
 }

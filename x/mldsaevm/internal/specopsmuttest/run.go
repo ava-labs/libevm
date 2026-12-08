@@ -26,7 +26,7 @@ import (
 
 	"github.com/arr4n/specops"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmut"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/mut"
 )
 
 // EnvVar is the environment variable that MUST be non-empty for [Test] to run;
@@ -53,13 +53,13 @@ type TB interface {
 	SkipNow()
 }
 
-// A Mutant is a [specopsmut.Mutant] passed to a test by [Test].
+// A Mutant is a [mut.Mutant] passed to a test by [Test].
 type Mutant struct {
-	specopsmut.Mutant
+	mut.Mutant
 	rec *recorder
 }
 
-// Apply is equivalent to [specopsmut.Mutant.Apply] except that an error also
+// Apply is equivalent to [mut.Mutant.Apply] except that an error also
 // ends the test, which results in a status of [ApplyFailed].
 func (m Mutant) Apply(c specops.Code) (specops.Code, error) {
 	out, err := m.Mutant.Apply(c)
@@ -79,7 +79,7 @@ const (
 	// Survived Mutants passed the test and weren't tolerated.
 	Survived
 	// Tolerated Mutants passed the test but were tolerated by a
-	// [specopsmut.Tolerance].
+	// [mut.Tolerance].
 	Tolerated
 	// NotViable Mutants failed to compile, e.g. because of a stack assertion.
 	NotViable
@@ -120,12 +120,12 @@ func (s Status) String() string {
 
 // A Result is the outcome of testing a [Mutant].
 type Result struct {
-	specopsmut.Mutant
+	mut.Mutant
 	Status Status
 	// Output is the test's log output, or the compilation error if NotViable.
 	Output string
 	// Tolerance is the Tolerance of a Tolerated Mutant, otherwise nil.
-	Tolerance *specopsmut.Tolerance
+	Tolerance *mut.Tolerance
 }
 
 // Test runs test against every viable Mutant of ref that compiles to bytecode
@@ -134,7 +134,7 @@ type Result struct {
 // [Mutant.Apply].
 //
 // t fails if any Mutant has a status of [Survived] or [ApplyFailed], or if any
-// [specopsmut.Tolerance] annotated on ref has no Reason, has no Matcher, or
+// [mut.Tolerance] annotated on ref has no Reason, has no Matcher, or
 // doesn't tolerate any Mutant.
 //
 // Test skips t unless the [EnvVar] environment variable is non-empty.
@@ -150,7 +150,7 @@ func Test(t testing.TB, ref specops.Code, test func(TB, Mutant)) []Result {
 	}
 	compiled := map[string]bool{string(orig): true}
 
-	mutants := specopsmut.Mutants(ref)
+	mutants := mut.Mutants(ref)
 	results := make([]Result, len(mutants))
 	var run []int
 	for i, m := range mutants {
@@ -207,7 +207,7 @@ func Test(t testing.TB, ref specops.Code, test func(TB, Mutant)) []Result {
 	}
 	wg.Wait()
 
-	used := make(map[*specopsmut.Tolerance]bool)
+	used := make(map[*mut.Tolerance]bool)
 	for _, r := range results {
 		switch r.Status {
 		case Survived:
@@ -218,7 +218,7 @@ func Test(t testing.TB, ref specops.Code, test func(TB, Mutant)) []Result {
 			used[r.Tolerance] = true
 		}
 	}
-	for _, tol := range specopsmut.Tolerances(ref) {
+	for _, tol := range mut.Tolerances(ref) {
 		switch {
 		case tol.Reason == "":
 			t.Errorf("%T with empty Reason", tol)
@@ -321,7 +321,7 @@ func (r *recorder) Skipf(format string, args ...any) {
 
 // applyFailed records err and ends the test, without marking it as failed.
 func (r *recorder) applyFailed(err error) {
-	r.Logf("%T.Apply(): %v", specopsmut.Mutant{}, err)
+	r.Logf("%T.Apply(): %v", mut.Mutant{}, err)
 	r.mu.Lock()
 	r.applyErr = true
 	r.mu.Unlock()
