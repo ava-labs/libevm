@@ -30,9 +30,9 @@ import (
 	"github.com/arr4n/specops/types"
 )
 
-// A Mutant is a single change to a [specops.Code]. It is created from a reference Code
-// but can be applied to any Code with the same structure, such as Code built
-// by the same function with different arguments.
+// A Mutant is a single change to a [specops.Code]. It is created from a
+// reference Code but can be applied to any Code with the same structure, such
+// as Code built by the same function with different arguments.
 type Mutant struct {
 	// Path is the sequence of indices, from the root Code, of the nested
 	// [types.BytecodeHolder] that holds the change.
@@ -42,8 +42,8 @@ type Mutant struct {
 	Index int
 	// Change is the change to the reference Code.
 	Change Change
-	// Context is the reference Code at Path, or its closest [specops.Code] ancestor if
-	// Path ends at a [Tolerate] annotation.
+	// Context is the reference Code at Path, or its closest [specops.Code]
+	// ancestor if Path ends at a [Tolerate] annotation.
 	Context string
 
 	mutate     func([]types.Bytecoder) error
@@ -147,6 +147,14 @@ func holder(bc types.Bytecoder) (_ []types.Bytecoder, rebuild func([]types.Bytec
 		return bc.code, func(bcs []types.Bytecoder) types.Bytecoder {
 			return permutable{bcs, bc.tolerance}
 		}, true
+	case swappable:
+		return bc.Bytecoders(), func(bcs []types.Bytecoder) types.Bytecoder {
+			return swappable{bcs[0], bc.tolerance}
+		}, true
+	case Swappables:
+		return bc.Splice(), func(bcs []types.Bytecoder) types.Bytecoder {
+			return specops.Code(bcs)
+		}, true
 	}
 	return nil, nil, false
 }
@@ -209,6 +217,14 @@ func (g *generator) walk(bcs []types.Bytecoder, path []int, ctx string, inScope 
 		case permutable:
 			g.walk(bc.code, childPath, render(bc), inScope, bc.tolerance)
 			continue
+		case swappable:
+			// Only swaps with neighbours are tolerated, so the tolerance isn't
+			// in scope for changes within bc.
+			g.walk(bc.Bytecoders(), childPath, ctx, inScope, nil)
+			continue
+		case Swappables:
+			g.walk(bc.Splice(), childPath, render(bc), inScope, nil)
+			continue
 		}
 		for _, r := range g.replacements(bc) {
 			add(i, Replacement{From: bc, To: r.to}, inScope, replaceAt(i, bc, r.replace))
@@ -217,10 +233,10 @@ func (g *generator) walk(bcs []types.Bytecoder, path []int, ctx string, inScope 
 
 	for i := range len(bcs) - 1 {
 		a, b := bcs[i], bcs[i+1]
-		if !swappable(a) || !swappable(b) || commutativeOperands(bcs, i) {
+		if !swapCandidate(a) || !swapCandidate(b) || commutativeOperands(bcs, i) {
 			continue
 		}
-		ts := slices.Concat(inScope, ownTolerances(a), ownTolerances(b))
+		ts := slices.Concat(inScope, ownTolerances(a), ownTolerances(b), sharedSwapTolerances(a, b))
 		if group != nil {
 			ts = append(ts, group)
 		}
@@ -240,11 +256,21 @@ func (g *generator) walk(bcs []types.Bytecoder, path []int, ctx string, inScope 
 	}
 }
 
+// ownTolerances returns the tolerances annotated on bc by [Tolerate], looking
+// through all annotations.
 func ownTolerances(bc types.Bytecoder) []*Tolerance {
-	if t, ok := bc.(tolerated); ok {
-		return t.pointers()
+	var ts []*Tolerance
+	for {
+		switch b := bc.(type) {
+		case tolerated:
+			ts = append(ts, b.pointers()...)
+			bc = b.bc
+		case swappable:
+			bc = b.bc
+		default:
+			return ts
+		}
 	}
-	return nil
 }
 
 // replaceAt returns a function that replaces the element at index i, which
@@ -266,21 +292,24 @@ func replaceAt(i int, ref types.Bytecoder, replace func(types.Bytecoder) (types.
 	}
 }
 
-// unwrap returns the Bytecoder annotated by [Tolerate], or bc itself if it
-// isn't annotated.
+// unwrap returns the Bytecoder annotated by [Tolerate] or [Swappable], or bc
+// itself if it isn't annotated.
 func unwrap(bc types.Bytecoder) types.Bytecoder {
 	for {
-		t, ok := bc.(tolerated)
-		if !ok {
+		switch b := bc.(type) {
+		case tolerated:
+			bc = b.bc
+		case swappable:
+			bc = b.bc
+		default:
 			return bc
 		}
-		bc = t.bc
 	}
 }
 
-// swappable reports whether bc results in bytecode; i.e. it isn't a compiler
-// directive or a jump destination.
-func swappable(bc types.Bytecoder) bool {
+// swapCandidate reports whether bc results in bytecode; i.e. it isn't a
+// compiler directive or a jump destination.
+func swapCandidate(bc types.Bytecoder) bool {
 	switch unwrap(bc).(type) {
 	case specops.JUMPDEST, specops.Label, stack.ExpectDepth, stack.SetDepth:
 		return false
@@ -289,8 +318,8 @@ func swappable(bc types.Bytecoder) bool {
 }
 
 // commutativeOperands reports whether bcs[i] and bcs[i+1] are the operands of
-// a commutative opcode, as returned by [specops.Fn], in which case swapping them is an
-// equivalent mutation.
+// a commutative opcode, as returned by [specops.Fn], in which case swapping
+// them is an equivalent mutation.
 func commutativeOperands(bcs []types.Bytecoder, i int) bool {
 	if len(bcs) != 3 || i != 0 {
 		return false
@@ -475,9 +504,9 @@ func pushReplacements(ref types.Bytecoder) []replacement {
 	}
 }
 
-// pushedTag returns the tag pushed by bc if it was returned by [specops.PUSH] with a
-// JUMPDEST, Label, or string. The type is unexported so is identified with
-// reflection.
+// pushedTag returns the tag pushed by bc if it was returned by [specops.PUSH]
+// with a JUMPDEST, Label, or string. The type is unexported so is identified
+// with reflection.
 func pushedTag(bc types.Bytecoder) (string, bool) {
 	t := reflect.TypeOf(bc)
 	if t.PkgPath() != reflect.TypeOf(specops.Code{}).PkgPath() || t.Name() != "pushTag" || t.Kind() != reflect.String {
@@ -529,8 +558,9 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// render returns a human-readable representation of bc. A [specops.Code] is rendered
-// in bytecode order, which is the reverse of the arguments to [specops.Fn].
+// render returns a human-readable representation of bc. A [specops.Code] is
+// rendered in bytecode order, which is the reverse of the arguments to
+// [specops.Fn].
 func render(bc types.Bytecoder) string {
 	switch bc := bc.(type) {
 	case specops.Code:
@@ -544,6 +574,10 @@ func render(bc types.Bytecoder) string {
 		return "{" + strings.Join(parts, ", ") + "}"
 	case tolerated:
 		return render(bc.bc)
+	case swappable:
+		return render(bc.bc)
+	case Swappables:
+		return render(specops.Code(bc.Splice()))
 	case anything:
 		return "Any()"
 	case permutable:
