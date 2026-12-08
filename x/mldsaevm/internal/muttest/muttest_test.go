@@ -56,7 +56,6 @@ func (r *errorRecorder) Errorf(format string, args ...any) {
 }
 
 func TestTest(t *testing.T) {
-	t.Setenv(muttest.EnvVar, "1")
 	// Every killed mutant would otherwise write a fail file and be minimised.
 	setFlag(t, "rapid.nofailfile", "true")
 	setFlag(t, "rapid.shrinktime", "1ns")
@@ -159,7 +158,6 @@ func requireStatuses(t *testing.T, results []muttest.Result, want muttest.Status
 }
 
 func TestTestTolerances(t *testing.T) {
-	t.Setenv(muttest.EnvVar, "1")
 
 	const (
 		eqReason     = "EQ → LT"

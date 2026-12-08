@@ -19,7 +19,6 @@ package muttest
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"runtime"
 	"sync"
 	"testing"
@@ -28,10 +27,6 @@ import (
 
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mut"
 )
-
-// EnvVar is the environment variable that MUST be non-empty for [Test] to run;
-// otherwise it skips the test.
-const EnvVar = "SPECOPS_MUTATION_TESTS"
 
 // TB is the interface passed to tests of Mutants. Its method set is identical
 // to that of `rapid.TB` so any TB can be passed to `rapid.Check()`, and it is a
@@ -136,14 +131,8 @@ type Result struct {
 // t fails if any Mutant has a status of [Survived] or [ApplyFailed], or if any
 // [mut.Tolerance] annotated on ref has no Reason, has no Matcher, or
 // doesn't tolerate any Mutant.
-//
-// Test skips t unless the [EnvVar] environment variable is non-empty.
 func Test(t testing.TB, ref specops.Code, test func(TB, Mutant)) []Result {
 	t.Helper()
-	if os.Getenv(EnvVar) == "" {
-		t.Skipf("Set %s to run mutation tests", EnvVar)
-	}
-
 	orig, err := ref.Compile()
 	if err != nil {
 		t.Fatalf("%T.Compile() of reference code: %v", ref, err)
