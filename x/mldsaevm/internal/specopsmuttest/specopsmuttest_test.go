@@ -28,7 +28,7 @@ import (
 
 	. "github.com/arr4n/specops" //lint:ignore ST1001 SpecOps DSL is designed to be dot-imported
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmut"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/mut"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmuttest"
 )
 
@@ -165,13 +165,13 @@ func TestTestTolerances(t *testing.T) {
 		eqReason     = "EQ → LT"
 		unusedReason = "CALLVALUE → SUB"
 	)
-	withTolerance := func(tol specopsmut.Tolerance) Code {
+	withTolerance := func(tol mut.Tolerance) Code {
 		return Code{
 			Fn(MSTORE,
 				PUSH0,
 				Fn(
-					specopsmut.Tolerate(EQ, specopsmut.ReplacedBy(eqReason, LT)),
-					Fn(ADD, specopsmut.Tolerate(CALLVALUE, tol), PUSH(1)),
+					mut.Tolerate(EQ, mut.ReplacedBy(eqReason, LT)),
+					Fn(ADD, mut.Tolerate(CALLVALUE, tol), PUSH(1)),
 					PUSH(42),
 				),
 			),
@@ -181,27 +181,27 @@ func TestTestTolerances(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		tolerance  specopsmut.Tolerance
+		tolerance  mut.Tolerance
 		wantErrors []string
 	}{
 		{
 			name:       "all used",
-			tolerance:  specopsmut.ReplacedBy("anything", specopsmut.Any()),
+			tolerance:  mut.ReplacedBy("anything", mut.Any()),
 			wantErrors: nil,
 		},
 		{
 			name:       "unused",
-			tolerance:  specopsmut.ReplacedBy(unusedReason, SUB),
+			tolerance:  mut.ReplacedBy(unusedReason, SUB),
 			wantErrors: []string{unusedReason, "didn't tolerate"},
 		},
 		{
 			name:       "empty reason",
-			tolerance:  specopsmut.ReplacedBy("", specopsmut.Any()),
+			tolerance:  mut.ReplacedBy("", mut.Any()),
 			wantErrors: []string{"empty Reason"},
 		},
 		{
 			name:       "nil matcher",
-			tolerance:  specopsmut.Tolerance{Reason: "x"},
+			tolerance:  mut.Tolerance{Reason: "x"},
 			wantErrors: []string{"nil Matcher"},
 		},
 	}

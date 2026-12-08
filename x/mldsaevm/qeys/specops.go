@@ -24,8 +24,8 @@ import (
 	. "github.com/arr4n/specops" //lint:ignore ST1001 SpecOps DSL is designed to be dot-imported
 	"github.com/arr4n/specops/stack"
 
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/mut"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
-	. "github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmut" //lint:ignore ST1001 annotations are part of the SpecOps DSL
 )
 
 // runtimeCode returns the runtime code, which ends with v || pk.
@@ -96,7 +96,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 				Fn(ISZERO, CALLVALUE),
 				Fn(EQ,
 					Fn(
-						Tolerate(SHR, ReplacedBy("the selector's most significant bit is 0 so it can't be matched by a sign-extended word", SAR)),
+						mut.Tolerate(SHR, mut.ReplacedBy("the selector's most significant bit is 0 so it can't be matched by a sign-extended word", SAR)),
 						PUSH(wordBits-bits(selectorBytes)),
 						Fn(CALLDATALOAD, PUSH0),
 					),
@@ -109,7 +109,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		stack.ExpectDepth(0),
 		// else
 		Fn(REVERT,
-			Tolerate(PUSH0, ReplacedBy("the offset of zero-length data is irrelevant", Any())),
+			mut.Tolerate(PUSH0, mut.ReplacedBy("the offset of zero-length data is irrelevant", mut.Any())),
 			PUSH0,
 		),
 
@@ -137,18 +137,18 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		stack.ExpectDepth(2), // [payloadPos, payloadLen]
 		// else
 		Fn(RETURN, // zero, i.e. not the magic value
-			Tolerate(PUSH0, ReplacedBy("memory is yet to be written so is all zero", Any())),
+			mut.Tolerate(PUSH0, mut.ReplacedBy("memory is yet to be written so is all zero", mut.Any())),
 			PUSH(wordBytes),
 		),
 
 		JUMPDEST(lengthOK), stack.SetDepth(2), // [payloadPos, payloadLen]
 		// Precompile input: v || pk || sig || c || context || hash
-		ToleratePermute(
+		mut.ToleratePermute(
 			"the typed key (v || pk), the payload, and the hash are written to disjoint memory",
 			Fn(CODECOPY,
 				PUSH0,
 				PUSH(typedKeyPos),
-				Tolerate(PUSH(typedKeyLen), ReplacedBy("the extra byte is overwritten by the payload", PUSH(typedKeyLen+1))),
+				mut.Tolerate(PUSH(typedKeyLen), mut.ReplacedBy("the extra byte is overwritten by the payload", PUSH(typedKeyLen+1))),
 			),
 			Fn(CALLDATACOPY, PUSH(typedKeyLen), stackPayloadPos, stackPayloadLen),
 			Fn(MSTORE,
@@ -157,11 +157,11 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 			),
 		),
 		Fn(STATICCALL,
-			Tolerate(GAS, ReplacedBy("the precompile is yet to be priced so any amount of gas suffices", Any())),
+			mut.Tolerate(GAS, mut.ReplacedBy("the precompile is yet to be priced so any amount of gas suffices", mut.Any())),
 			PUSH(precompile),
 			PUSH0, Fn(ADD, PUSH(typedKeyLen+hashBytes), stackPayloadLen), // (len(v || pk) + len(hash)) + len(sig || c || context)
 			PUSH0,
-			Tolerate(PUSH(precompileResultBytes), ReplacedBy("at most RETURNDATASIZE bytes are copied", PUSH(precompileResultBytes+1))),
+			mut.Tolerate(PUSH(precompileResultBytes), mut.ReplacedBy("at most RETURNDATASIZE bytes are copied", PUSH(precompileResultBytes+1))),
 		), // success
 		stack.ExpectDepth(3), // [payloadPos, payloadLen, success]
 
@@ -171,27 +171,27 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		Fn(MSTORE,
 			PUSH0,
 			Fn(
-				Tolerate(MUL, ReplacedBy("the multiplier is 0 or 1, and DIV by 0 returns 0", DIV)),
+				mut.Tolerate(MUL, mut.ReplacedBy("the multiplier is 0 or 1, and DIV by 0 returns 0", DIV)),
 				Fn(SHL, // magicValue
 					PUSH(wordBits-bits(selectorBytes)),
 					PUSHSelector(isValidSignatureSig),
 				),
 				Fn(AND, // 1 iff all true, so MUL keeps or zeroes magicValue
-					Tolerate(stackSuccess, // STATICCALL did not revert
-						ReplacedBy("the precompile never reverts with 32 bytes of return data so the success check is defence in depth", Inverted(DUP4)),
-						Tolerance{
-							Match:  Swapped(),
+					mut.Tolerate(stackSuccess, // STATICCALL did not revert
+						mut.ReplacedBy("the precompile never reverts with 32 bytes of return data so the success check is defence in depth", Inverted(DUP4)),
+						mut.Tolerance{
+							Match:  mut.Swapped(),
 							Reason: "the success flag is then duplicated from the result of AND, leaving an unused stack item",
 						},
 					),
 					Fn(
-						Tolerate(AND,
-							ReplacedBy(mloadCheckIsRedundant, OR),
-							Tolerance{Match: Swapped(), Reason: mloadCheckIsRedundant},
+						mut.Tolerate(AND,
+							mut.ReplacedBy(mloadCheckIsRedundant, OR),
+							mut.Tolerance{Match: mut.Swapped(), Reason: mloadCheckIsRedundant},
 						),
 						Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes)),
 						Fn( // valid signature per precompile result
-							Tolerate(EQ, Tolerance{Match: Swapped(), Reason: mloadCheckIsRedundant}),
+							mut.Tolerate(EQ, mut.Tolerance{Match: mut.Swapped(), Reason: mloadCheckIsRedundant}),
 							Fn(MLOAD, PUSH0),
 							PUSH(1),
 						),
