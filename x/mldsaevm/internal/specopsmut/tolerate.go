@@ -17,6 +17,7 @@
 package specopsmut
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -58,11 +59,24 @@ func ToleratePermute(reason string, bcs ...types.Bytecoder) types.BytecodeHolder
 	}
 }
 
-// ReplacedBy returns a Matcher of [Replacement]s by any of the Bytecoders, or
-// by anything if none are specified. Pushes are matched by value, irrespective
-// of the arguments' types, so `PUSH(1)` matches `PUSH(uint256.NewInt(1))`.
+// ReplacedBy returns a Matcher of [Replacement]s by any of the Bytecoders, of
+// which [Any] matches every Replacement. Pushes are matched by value,
+// irrespective of the arguments' types, so `PUSH(1)` matches
+// `PUSH(uint256.NewInt(1))`.
 func ReplacedBy(to ...types.Bytecoder) Matcher {
 	return replacedBy(slices.Clone(to))
+}
+
+// Any returns a Bytecoder that, in an annotation, matches every Bytecoder. It
+// MUST NOT be used anywhere else, so returns an error when compiled.
+func Any() types.Bytecoder {
+	return anything{}
+}
+
+type anything struct{}
+
+func (anything) Bytecode() ([]byte, error) {
+	return nil, errors.New("specopsmut.Any() compiled; MUST only be used in annotations")
 }
 
 // Swapped returns a Matcher of all [Swap]s.
@@ -140,8 +154,8 @@ func (r replacedBy) Matches(c Change) bool {
 	if !ok {
 		return false
 	}
-	return len(r) == 0 || slices.ContainsFunc(r, func(to types.Bytecoder) bool {
-		return equivalent(to, rep.To)
+	return slices.ContainsFunc(r, func(to types.Bytecoder) bool {
+		return to == Any() || equivalent(to, rep.To)
 	})
 }
 

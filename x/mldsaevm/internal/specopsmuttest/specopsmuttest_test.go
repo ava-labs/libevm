@@ -186,7 +186,7 @@ func TestTestTolerances(t *testing.T) {
 	}{
 		{
 			name:       "all used",
-			tolerance:  specopsmut.Tolerance{Match: specopsmut.ReplacedBy(), Reason: "anything"},
+			tolerance:  specopsmut.Tolerance{Match: specopsmut.ReplacedBy(specopsmut.Any()), Reason: "anything"},
 			wantErrors: nil,
 		},
 		{
@@ -196,7 +196,7 @@ func TestTestTolerances(t *testing.T) {
 		},
 		{
 			name:       "empty reason",
-			tolerance:  specopsmut.Tolerance{Match: specopsmut.ReplacedBy()},
+			tolerance:  specopsmut.Tolerance{Match: specopsmut.ReplacedBy(specopsmut.Any())},
 			wantErrors: []string{"empty Reason"},
 		},
 		{

@@ -545,6 +545,8 @@ func render(bc types.Bytecoder) string {
 		return "{" + strings.Join(parts, ", ") + "}"
 	case tolerated:
 		return render(bc.bc)
+	case anything:
+		return "Any()"
 	case permutable:
 		return render(Code(bc.code))
 	case types.OpCode:

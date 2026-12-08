@@ -137,7 +137,7 @@ func annotated() Code {
 				),
 				Fn(MLOAD, PUSH(64)),
 				specopsmut.Tolerate(Fn(ISZERO, CODESIZE), specopsmut.Tolerance{
-					Match:  specopsmut.ReplacedBy(),
+					Match:  specopsmut.ReplacedBy(specopsmut.Any()),
 					Reason: "anything within",
 				}),
 			),
@@ -249,15 +249,27 @@ func TestReplacedBy(t *testing.T) {
 		},
 		{
 			name:   "any replacement",
-			match:  specopsmut.ReplacedBy(),
+			match:  specopsmut.ReplacedBy(specopsmut.Any()),
 			change: specopsmut.Replacement{From: ADD, To: SUB},
 			want:   true,
 		},
 		{
 			name:   "not a swap",
-			match:  specopsmut.ReplacedBy(),
+			match:  specopsmut.ReplacedBy(specopsmut.Any()),
 			change: specopsmut.Swap{First: ADD, Second: SUB},
 			want:   false,
+		},
+		{
+			name:   "nothing specified",
+			match:  specopsmut.ReplacedBy(),
+			change: specopsmut.Replacement{From: ADD, To: SUB},
+			want:   false,
+		},
+		{
+			name:   "Any among others",
+			match:  specopsmut.ReplacedBy(MUL, specopsmut.Any()),
+			change: specopsmut.Replacement{From: ADD, To: SUB},
+			want:   true,
 		},
 		{
 			name:   "swap",
@@ -278,4 +290,9 @@ func TestReplacedBy(t *testing.T) {
 			require.Equalf(t, tt.want, tt.match.Matches(tt.change), "%T.Matches(%v)", tt.match, tt.change)
 		})
 	}
+}
+
+func TestAnyDoesNotCompile(t *testing.T) {
+	_, err := Code{specopsmut.Any()}.Compile()
+	require.Errorf(t, err, "%T{specopsmut.Any()}.Compile()", Code{})
 }

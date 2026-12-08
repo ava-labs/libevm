@@ -115,7 +115,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		// else
 		Fn(REVERT,
 			specopsmut.Tolerate(PUSH0, specopsmut.Tolerance{
-				Match:  specopsmut.ReplacedBy(),
+				Match:  specopsmut.ReplacedBy(specopsmut.Any()),
 				Reason: "the offset of zero-length data is irrelevant",
 			}),
 			PUSH0,
@@ -146,7 +146,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		// else
 		Fn(RETURN, // zero, i.e. not the magic value
 			specopsmut.Tolerate(PUSH0, specopsmut.Tolerance{
-				Match:  specopsmut.ReplacedBy(),
+				Match:  specopsmut.ReplacedBy(specopsmut.Any()),
 				Reason: "memory is yet to be written so is all zero",
 			}),
 			PUSH(wordBytes),
@@ -172,7 +172,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		),
 		Fn(STATICCALL,
 			specopsmut.Tolerate(GAS, specopsmut.Tolerance{
-				Match:  specopsmut.ReplacedBy(),
+				Match:  specopsmut.ReplacedBy(specopsmut.Any()),
 				Reason: "the precompile is yet to be priced so any amount of gas suffices",
 			}),
 			PUSH(precompile),
