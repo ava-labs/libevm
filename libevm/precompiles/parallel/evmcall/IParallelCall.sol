@@ -1,4 +1,4 @@
-pragma solidity ^0.8.0; 
+pragma solidity ^0.8.0;
 
 interface IParallelCall {
     error TargetCallReverted(uint64 requestIndex, bytes revertData);

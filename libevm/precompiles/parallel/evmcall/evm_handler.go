@@ -3,6 +3,7 @@ package evmcall
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"math"
 
 	"github.com/ava-labs/libevm/common"
@@ -25,15 +26,46 @@ type evmRequest struct {
 
 type evmRequests []evmRequest
 
-type EVMHandler struct {
-	ChainConfig  *params.ChainConfig
-	ChainContext core.ChainContext
-
+type Config struct {
+	ChainConfig       *params.ChainConfig
+	ChainContext      core.ChainContext
 	PrecompileAddress common.Address
 	MaxRequests       int
 	MaxGasPerRequest  uint64
 	Priority          uint64
+}
+
+type EVMHandler struct {
+	chainConfig  *params.ChainConfig
+	chainContext core.ChainContext
+
+	precompileAddress common.Address
+	maxRequests       int
+	maxGasPerRequest  uint64
+	priority          uint64
 	requestsByTxHash  map[common.Hash]evmRequests
+}
+
+func NewEVMHandler(config Config) (*EVMHandler, error) {
+	switch {
+	case config.ChainConfig == nil:
+		return nil, errors.New("chain config is nil")
+	case config.ChainContext == nil:
+		return nil, errors.New("chain context is nil")
+	case config.MaxRequests <= 0:
+		return nil, errors.New("max requests must be greater than zero")
+	case config.MaxGasPerRequest == 0:
+		return nil, errors.New("max gas per request must be greater than zero")
+	}
+
+	return &EVMHandler{
+		chainConfig:       config.ChainConfig,
+		chainContext:      config.ChainContext,
+		precompileAddress: config.PrecompileAddress,
+		maxRequests:       config.MaxRequests,
+		maxGasPerRequest:  config.MaxGasPerRequest,
+		priority:          config.Priority,
+	}, nil
 }
 
 var _ parallel.Handler[
@@ -103,6 +135,12 @@ func parseGetResultInput(input []byte) (uint64, bool) {
 	}
 	return binary.BigEndian.Uint64(argument[24:]), true
 
+}
+
+func refundPreprocessingGas(_ vm.PrecompileEnvironment, _ uint64) {
+	// TODO: Use libevm's pre-processing gas refund API when it is available.
+	// Refund the unused gas returned by StaticCall to the transaction that
+	// paid the scheduled gas charge. Each request must be refunded at most once.
 }
 
 func encodeABIBytes(value []byte) []byte {
@@ -218,13 +256,13 @@ func parseEVMRequests(tx parallel.IndexedTx, precompile common.Address, maxReque
 }
 
 func (h *EVMHandler) Schedule(tx parallel.IndexedTx, _ vm.BlockContext) (parallel.Schedule, bool) {
-	requests, ok := parseEVMRequests(tx, h.PrecompileAddress, h.MaxRequests)
-	if !ok || h.MaxGasPerRequest == 0 {
+	requests, ok := parseEVMRequests(tx, h.precompileAddress, h.maxRequests)
+	if !ok || h.maxGasPerRequest == 0 {
 		return parallel.Schedule{}, false
 	}
 	var totalGas uint64
 	for _, request := range requests {
-		if request.gasLimit > h.MaxGasPerRequest {
+		if request.gasLimit > h.maxGasPerRequest {
 			return parallel.Schedule{}, false
 		}
 		if request.gasLimit > ^uint64(0)-totalGas {
@@ -239,7 +277,7 @@ func (h *EVMHandler) Schedule(tx parallel.IndexedTx, _ vm.BlockContext) (paralle
 	h.requestsByTxHash[tx.Hash()] = requests
 
 	return parallel.Schedule{
-		Priority: h.Priority,
+		Priority: h.priority,
 		Gas:      totalGas,
 	}, true
 }
@@ -250,11 +288,11 @@ func (h *EVMHandler) Prefetch(libevm.StateReader, parallel.IndexedTx, vm.BlockCo
 
 func (h *EVMHandler) BeforeBlock(_ libevm.StateReader, header *types.Header) vm.BlockContext {
 	clear(h.requestsByTxHash)
-	return core.NewEVMBlockContext(header, h.ChainContext, nil)
+	return core.NewEVMBlockContext(header, h.chainContext, nil)
 }
 
 func (h *EVMHandler) Process(sdb vm.StateDB, tx parallel.IndexedTx, blockContext vm.BlockContext, _ struct{}) EVMResult {
-	signer := types.MakeSigner(h.ChainConfig, blockContext.BlockNumber, blockContext.Time)
+	signer := types.MakeSigner(h.chainConfig, blockContext.BlockNumber, blockContext.Time)
 	msg, err := core.TransactionToMessage(tx.Transaction, signer, blockContext.BaseFee)
 
 	requests, ok := h.requestsByTxHash[tx.Hash()]
@@ -287,7 +325,7 @@ func (h *EVMHandler) Process(sdb vm.StateDB, tx parallel.IndexedTx, blockContext
 				blockContext,
 				txContext,
 				sdb,
-				h.ChainConfig,
+				h.chainConfig,
 				vm.Config{},
 			)
 
@@ -315,6 +353,8 @@ func (r EVMResult) PrecompileOutput(env vm.PrecompileEnvironment, input []byte) 
 		return nil, vm.ErrExecutionReverted
 	}
 
+	refundPreprocessingGas(env, result.RemainingGas)
+
 	switch result.Err {
 	case nil:
 		return encodeABIBytes(result.Ret), nil
@@ -329,4 +369,6 @@ func (h *EVMHandler) PostProcess(vm.BlockContext, parallel.Results[EVMResult]) s
 	return struct{}{}
 }
 
-func (h *EVMHandler) AfterBlock(parallel.StateDB, struct{}, *types.Block, types.Receipts) {}
+func (h *EVMHandler) AfterBlock(parallel.StateDB, struct{}, *types.Block, types.Receipts) {
+	h.requestsByTxHash = nil
+}
