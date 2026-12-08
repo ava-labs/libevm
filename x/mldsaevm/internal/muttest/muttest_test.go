@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package specopsmuttest_test
+package muttest_test
 
 import (
 	"flag"
@@ -29,10 +29,10 @@ import (
 	. "github.com/arr4n/specops" //lint:ignore ST1001 SpecOps DSL is designed to be dot-imported
 
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mut"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmuttest"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/muttest"
 )
 
-var _ rapid.TB = specopsmuttest.TB(nil)
+var _ rapid.TB = muttest.TB(nil)
 
 func code() Code {
 	return Code{
@@ -56,7 +56,7 @@ func (r *errorRecorder) Errorf(format string, args ...any) {
 }
 
 func TestTest(t *testing.T) {
-	t.Setenv(specopsmuttest.EnvVar, "1")
+	t.Setenv(muttest.EnvVar, "1")
 	// Every killed mutant would otherwise write a fail file and be minimised.
 	setFlag(t, "rapid.nofailfile", "true")
 	setFlag(t, "rapid.shrinktime", "1ns")
@@ -67,60 +67,60 @@ func TestTest(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		test       func(specopsmuttest.TB, []byte)
-		want       specopsmuttest.Status
+		test       func(muttest.TB, []byte)
+		want       muttest.Status
 		wantErrors bool
 	}{
 		{
 			name: "require",
-			test: func(t specopsmuttest.TB, got []byte) {
+			test: func(t muttest.TB, got []byte) {
 				require.Equal(t, orig, got)
 			},
-			want: specopsmuttest.Killed,
+			want: muttest.Killed,
 		},
 		{
 			name: "rapid",
-			test: func(t specopsmuttest.TB, got []byte) {
+			test: func(t muttest.TB, got []byte) {
 				rapid.Check(t, func(t *rapid.T) {
 					require.Equal(t, orig, got)
 				})
 			},
-			want: specopsmuttest.Killed,
+			want: muttest.Killed,
 		},
 		{
 			name: "FailNow stops test",
-			test: func(t specopsmuttest.TB, got []byte) {
+			test: func(t muttest.TB, got []byte) {
 				t.FailNow()
 				panic("unreachable")
 			},
-			want: specopsmuttest.Killed,
+			want: muttest.Killed,
 		},
 		{
 			name: "panic",
-			test: func(specopsmuttest.TB, []byte) {
+			test: func(muttest.TB, []byte) {
 				panic("boom")
 			},
-			want: specopsmuttest.Killed,
+			want: muttest.Killed,
 		},
 		{
 			name:       "always passes",
-			test:       func(specopsmuttest.TB, []byte) {},
-			want:       specopsmuttest.Survived,
+			test:       func(muttest.TB, []byte) {},
+			want:       muttest.Survived,
 			wantErrors: true,
 		},
 		{
 			name: "skip",
-			test: func(t specopsmuttest.TB, _ []byte) {
+			test: func(t muttest.TB, _ []byte) {
 				t.SkipNow()
 			},
-			want: specopsmuttest.Skipped,
+			want: muttest.Skipped,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := &errorRecorder{T: t}
-			results := specopsmuttest.Test(rec, ref, func(tb specopsmuttest.TB, m specopsmuttest.Mutant) {
+			results := muttest.Test(rec, ref, func(tb muttest.TB, m muttest.Mutant) {
 				mutant, err := m.Apply(ref)
 				require.NoErrorf(t, err, "%v.Apply(<reference>)", m)
 				bc, err := mutant.Compile()
@@ -135,21 +135,21 @@ func TestTest(t *testing.T) {
 	t.Run("apply to different structure", func(t *testing.T) {
 		rec := &errorRecorder{T: t}
 		other := Code{Raw{0}, Raw{1}, Raw{2}, Raw{3}}
-		results := specopsmuttest.Test(rec, ref, func(tb specopsmuttest.TB, m specopsmuttest.Mutant) {
+		results := muttest.Test(rec, ref, func(tb muttest.TB, m muttest.Mutant) {
 			_, err := m.Apply(other)
 			tb.Errorf("%v.Apply(<different structure>) returned %v; MUST end test", m, err)
 		})
-		requireStatuses(t, results, specopsmuttest.ApplyFailed)
+		requireStatuses(t, results, muttest.ApplyFailed)
 		require.NotEmptyf(t, rec.errors, "%T.Errorf() calls", t)
 	})
 }
 
-func requireStatuses(t *testing.T, results []specopsmuttest.Result, want specopsmuttest.Status) {
+func requireStatuses(t *testing.T, results []muttest.Result, want muttest.Status) {
 	t.Helper()
 	var tested int
 	for _, r := range results {
 		switch r.Status {
-		case specopsmuttest.NotViable, specopsmuttest.Equivalent, specopsmuttest.Duplicate:
+		case muttest.NotViable, muttest.Equivalent, muttest.Duplicate:
 			continue
 		}
 		tested++
@@ -159,7 +159,7 @@ func requireStatuses(t *testing.T, results []specopsmuttest.Result, want specops
 }
 
 func TestTestTolerances(t *testing.T) {
-	t.Setenv(specopsmuttest.EnvVar, "1")
+	t.Setenv(muttest.EnvVar, "1")
 
 	const (
 		eqReason     = "EQ → LT"
@@ -210,7 +210,7 @@ func TestTestTolerances(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ref := withTolerance(tt.tolerance)
 			rec := &errorRecorder{T: t}
-			results := specopsmuttest.Test(rec, ref, func(tb specopsmuttest.TB, m specopsmuttest.Mutant) {
+			results := muttest.Test(rec, ref, func(tb muttest.TB, m muttest.Mutant) {
 				if _, ok := m.Tolerance(); !ok {
 					tb.FailNow()
 				}
@@ -218,11 +218,11 @@ func TestTestTolerances(t *testing.T) {
 
 			var tolerated []string
 			for _, r := range results {
-				if r.Status == specopsmuttest.Tolerated {
+				if r.Status == muttest.Tolerated {
 					tolerated = append(tolerated, r.Tolerance.Reason)
 				}
 			}
-			require.Containsf(t, tolerated, eqReason, "%T.Tolerance.Reason of %s results", specopsmuttest.Result{}, specopsmuttest.Tolerated)
+			require.Containsf(t, tolerated, eqReason, "%T.Tolerance.Reason of %s results", muttest.Result{}, muttest.Tolerated)
 
 			errs := strings.Join(rec.errors, "\n")
 			if len(tt.wantErrors) == 0 {

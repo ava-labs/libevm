@@ -29,14 +29,14 @@ import (
 
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/specopsmuttest"
+	"github.com/ava-labs/libevm/x/mldsaevm/internal/muttest"
 )
 
-var _ rapid.TB = specopsmuttest.TB(nil)
+var _ rapid.TB = muttest.TB(nil)
 
 // deployMutant returns a deployFunc that deploys the runtime code, as mutated
 // by m, without running the constructor.
-func deployMutant(m specopsmuttest.Mutant) deployFunc {
+func deployMutant(m muttest.Mutant) deployFunc {
 	return func(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, precompile common.Address) common.Address {
 		rt, err := runtimeCode(pk, precompile)
 		require.NoErrorf(t, err, "runtimeCode(%s public key, ...)", pk.Parameters())
@@ -61,7 +61,7 @@ func TestMutations(t *testing.T) {
 	ref, err := runtimeCode(sk.PublicKey(), precompileAddr)
 	require.NoError(t, err, "runtimeCode(...)")
 
-	results := specopsmuttest.Test(t, ref, func(t specopsmuttest.TB, m specopsmuttest.Mutant) {
+	results := muttest.Test(t, ref, func(t muttest.TB, m muttest.Mutant) {
 		// Ordered from cheapest to most expensive for faster killing.
 		deploy := deployMutant(m)
 		testQeyWrongSelector(t, deploy)
@@ -71,7 +71,7 @@ func TestMutations(t *testing.T) {
 		rapid.Check(t, qeyTrailingBytesProp(t, deploy))
 	})
 
-	counts := make(map[specopsmuttest.Status]int)
+	counts := make(map[muttest.Status]int)
 	for _, r := range results {
 		counts[r.Status]++
 	}
