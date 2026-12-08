@@ -46,6 +46,8 @@ type Mutant struct {
 	Context string
 
 	mutate func(Code) (Code, error)
+	// onApplyError, if non-nil, is called by Apply with any error.
+	onApplyError func(error)
 }
 
 // String returns a human-readable description of the Mutant, with a long
@@ -59,9 +61,17 @@ func (m Mutant) String() string {
 	return fmt.Sprintf("%v[%d]: %s in %s", m.Path, m.Index, m.Change, ctx)
 }
 
-// Apply returns a copy of c with the change applied. c is not modified.
+// Apply returns a copy of c with the change applied. c is not modified. An
+// error is returned if c's structure differs from that of the reference Code.
+//
+// If m was passed to a test by [Test], an error instead ends the test, which
+// results in a status of [ApplyFailed].
 func (m Mutant) Apply(c Code) (Code, error) {
-	return apply(c, m.Path, m.mutate)
+	out, err := apply(c, m.Path, m.mutate)
+	if err != nil && m.onApplyError != nil {
+		m.onApplyError(err)
+	}
+	return out, err
 }
 
 func apply(c Code, path []int, mutate func(Code) (Code, error)) (Code, error) {
@@ -140,9 +150,15 @@ func (g *generator) walk(c Code, path []int) {
 		if !swappable(c[i]) || !swappable(c[i+1]) || commutativeOperands(c, i) {
 			continue
 		}
+		wantTypes := [2]reflect.Type{reflect.TypeOf(c[i]), reflect.TypeOf(c[i+1])}
 		add(i, fmt.Sprintf("swap %s ↔ %s", render(c[i]), render(c[i+1])), func(c Code) (Code, error) {
 			if i+1 >= len(c) {
 				return nil, fmt.Errorf("swap index %d out of range for Code of length %d", i, len(c))
+			}
+			for j, want := range wantTypes {
+				if got := reflect.TypeOf(c[i+j]); got != want {
+					return nil, fmt.Errorf("swap index %d is %v; want %v", i+j, got, want)
+				}
 			}
 			c[i], c[i+1] = c[i+1], c[i]
 			return c, nil
@@ -203,17 +219,33 @@ type replacement struct {
 }
 
 // constant returns a replacement that ignores the element being replaced,
-// other than checking that it is equal to the reference.
+// other than checking that it is equal to the reference. Only comparable
+// kinds are supported, to avoid a panic from ==.
 func constant(ref, with types.Bytecoder, desc string) replacement {
 	return replacement{
 		desc: desc,
 		replace: func(bc types.Bytecoder) (types.Bytecoder, error) {
-			if !reflect.DeepEqual(bc, ref) {
+			for _, x := range []types.Bytecoder{bc, ref} {
+				if !comparableKind(x) {
+					return nil, fmt.Errorf("constant replacement of non-comparable %T", x)
+				}
+			}
+			if bc != ref {
 				return nil, fmt.Errorf("replacing %s; want %s", render(bc), render(ref))
 			}
 			return with, nil
 		},
 	}
+}
+
+// comparableKind reports whether bc is of a kind supported by [constant].
+func comparableKind(bc types.Bytecoder) bool {
+	switch bc.(type) {
+	case types.OpCode, Inverted:
+		return true
+	}
+	_, ok := pushedTag(bc)
+	return ok
 }
 
 // opcodeGroups are sets of opcodes, each with the same number of stack inputs
