@@ -168,7 +168,7 @@ func TestTestTolerances(t *testing.T) {
 			Fn(MSTORE,
 				PUSH0,
 				Fn(
-					mut.Tolerate(EQ, mut.ReplacedBy(eqReason, LT)),
+					mut.Tolerate(EQ, mut.ReplacedBy(LT).Because(eqReason)),
 					Fn(ADD, mut.Tolerate(CALLVALUE, tol), PUSH(1)),
 					PUSH(42),
 				),
@@ -184,17 +184,17 @@ func TestTestTolerances(t *testing.T) {
 	}{
 		{
 			name:       "all used",
-			tolerance:  mut.ReplacedBy("anything", mut.Any()),
+			tolerance:  mut.ReplacedBy(mut.Any()).Because("anything"),
 			wantErrors: nil,
 		},
 		{
 			name:       "unused",
-			tolerance:  mut.ReplacedBy(unusedReason, SUB),
+			tolerance:  mut.ReplacedBy(SUB).Because(unusedReason),
 			wantErrors: []string{unusedReason, "didn't tolerate"},
 		},
 		{
 			name:       "empty reason",
-			tolerance:  mut.ReplacedBy("", mut.Any()),
+			tolerance:  mut.ReplacedBy(mut.Any()).Because(""),
 			wantErrors: []string{"empty Reason"},
 		},
 		{
