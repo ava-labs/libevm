@@ -302,8 +302,10 @@ func testQeyWrongSelector(t tb, deploy deployFunc) {
 		addr := deploy(t, evm, mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
 
 		calldata := []byte{0xde, 0xad, 0xbe, 0xef}
-		_, _, err := evm.StaticCall(caller, addr, calldata, 1e6)
+		ret, _, err := evm.StaticCall(caller, addr, calldata, 1e6)
 		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.StaticCall(..., %#x, ...)", evm, calldata)
+		// We might want to revert with Solidity-like `Error` data in the future.
+		require.Emptyf(t, ret, "%T.StaticCall(..., %#x, ...) revert data", evm, calldata)
 	}
 }
 
@@ -321,22 +323,26 @@ func TestQeyConstructorNonZeroValue(t *testing.T) {
 }
 
 func TestQeyNonZeroValue(t *testing.T) {
-	testQeyNonZeroValue(t, deployInitCode)
+	rapid.Check(t, qeyNonZeroValueProp(t, deployInitCode))
 }
 
-func testQeyNonZeroValue(t tb, deploy deployFunc) {
+func FuzzQeyNonZeroValue(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(qeyNonZeroValueProp(f, deployInitCode)))
+}
+
+func qeyNonZeroValueProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 	evm := newEVM(t)
-	value := uint256.NewInt(1)
 
-	for _, params := range paramset.All() {
-		sk := mldsatest.MustKey(t, params)
-		addr := deploy(t, evm, sk.PublicKey(), precompileAddr)
+	return func(t *rapid.T) {
+		snap := evm.StateDB.Snapshot()
+		defer evm.StateDB.RevertToSnapshot(snap)
 
-		var hash common.Hash
-		raw, err := sk.Sign(nil, hash[:], nil)
-		require.NoErrorf(t, err, "%T.Sign(...)", sk)
-		sig, err := Signature(params, raw, "")
-		require.NoErrorf(t, err, "Signature(%s, ...)", params)
+		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 32, 32))
+		hash := common.BytesToHash(s.Msg)
+		addr := deploy(t, evm, s.SK.PublicKey(), precompileAddr)
+
+		sig, err := Signature(s.Params(), s.Sig, s.Context)
+		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
 		args, err := isValidSignatureABI.Inputs.Pack(hash, sig)
 		require.NoErrorf(t, err, "%T.Inputs.Pack(hash, signature)", isValidSignatureABI)
 		calldata := slices.Concat(isValidSignatureABI.ID, args)
@@ -344,8 +350,15 @@ func testQeyNonZeroValue(t tb, deploy deployFunc) {
 		ret, _, err := evm.Call(caller, addr, calldata, 30e6, uint256.NewInt(0))
 		require.NoErrorf(t, err, "%T.Call(..., <valid signature>, ..., value = 0)", evm)
 		require.Equalf(t, magicWord(), ret, "%T.Call(..., <valid signature>, ..., value = 0)", evm)
-		_, _, err = evm.Call(caller, addr, calldata, 30e6, value)
-		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.Call(..., <valid signature>, ..., value = %v)", evm, value)
+
+		genValue := rapid.Custom(func(t *rapid.T) uint256.Int {
+			return *new(uint256.Int).SetBytes(rapid.SliceOfN(rapid.Byte(), 32, 32).Draw(t, "bytes"))
+		})
+		value := mldsatest.NotEqual(t, genValue, uint256.Int{}, "value")
+		ret, _, err = evm.Call(caller, addr, calldata, 30e6, &value)
+		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.Call(..., <valid signature>, ..., value = %v)", evm, &value)
+		// We might want to revert with Solidity-like `Error` data in the future.
+		require.Emptyf(t, ret, "%T.Call(..., <valid signature>, ..., value = %v) revert data", evm, &value)
 	}
 }
 
