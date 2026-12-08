@@ -25,13 +25,12 @@ import (
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/holiman/uint256"
 
+	"github.com/arr4n/specops"
 	"github.com/arr4n/specops/stack"
 	"github.com/arr4n/specops/types"
-
-	. "github.com/arr4n/specops" //lint:ignore ST1001 SpecOps DSL is designed to be dot-imported
 )
 
-// A Mutant is a single change to a [Code]. It is created from a reference Code
+// A Mutant is a single change to a [specops.Code]. It is created from a reference Code
 // but can be applied to any Code with the same structure, such as Code built
 // by the same function with different arguments.
 type Mutant struct {
@@ -43,7 +42,7 @@ type Mutant struct {
 	Index int
 	// Change is the change to the reference Code.
 	Change Change
-	// Context is the reference Code at Path, or its closest [Code] ancestor if
+	// Context is the reference Code at Path, or its closest [specops.Code] ancestor if
 	// Path ends at a [Tolerate] annotation.
 	Context string
 
@@ -93,12 +92,12 @@ func (m Mutant) String() string {
 
 // Apply returns a copy of c with the change applied. c is not modified. An
 // error is returned if c's structure differs from that of the reference Code.
-func (m Mutant) Apply(c Code) (Code, error) {
+func (m Mutant) Apply(c specops.Code) (specops.Code, error) {
 	out, err := apply(c, m.Path, m.mutate)
 	if err != nil {
 		return nil, err
 	}
-	return Code(out), nil
+	return specops.Code(out), nil
 }
 
 // Tolerance returns the first [Tolerance], annotated on the reference Code,
@@ -138,8 +137,8 @@ func apply(bcs []types.Bytecoder, path []int, mutate func([]types.Bytecoder) err
 // [Mutants] descends into are supported.
 func holder(bc types.Bytecoder) (_ []types.Bytecoder, rebuild func([]types.Bytecoder) types.Bytecoder, _ bool) {
 	switch bc := bc.(type) {
-	case Code:
-		return bc, func(bcs []types.Bytecoder) types.Bytecoder { return Code(bcs) }, true
+	case specops.Code:
+		return bc, func(bcs []types.Bytecoder) types.Bytecoder { return specops.Code(bcs) }, true
 	case tolerated:
 		return bc.Bytecoders(), func(bcs []types.Bytecoder) types.Bytecoder {
 			return tolerated{bcs[0], bc.tolerances}
@@ -154,7 +153,7 @@ func holder(bc types.Bytecoder) (_ []types.Bytecoder, rebuild func([]types.Bytec
 
 // Mutants returns all Mutants of c. A Mutant MAY fail to compile, e.g. if it
 // violates a [stack.ExpectDepth] assertion.
-func Mutants(c Code) []Mutant {
+func Mutants(c specops.Code) []Mutant {
 	g := &generator{
 		tags: make(map[string]func(string) types.Bytecoder),
 	}
@@ -175,10 +174,10 @@ func (g *generator) collectTags(bcs []types.Bytecoder) {
 			continue
 		}
 		switch bc := bc.(type) {
-		case JUMPDEST:
-			g.tags[string(bc)] = func(s string) types.Bytecoder { return PUSH(JUMPDEST(s)) }
-		case Label:
-			g.tags[string(bc)] = func(s string) types.Bytecoder { return PUSH(Label(s)) }
+		case specops.JUMPDEST:
+			g.tags[string(bc)] = func(s string) types.Bytecoder { return specops.PUSH(specops.JUMPDEST(s)) }
+		case specops.Label:
+			g.tags[string(bc)] = func(s string) types.Bytecoder { return specops.PUSH(specops.Label(s)) }
 		}
 	}
 }
@@ -201,7 +200,7 @@ func (g *generator) walk(bcs []types.Bytecoder, path []int, ctx string, inScope 
 	for i, bc := range bcs {
 		childPath := append(slices.Clone(path), i)
 		switch bc := bc.(type) {
-		case Code:
+		case specops.Code:
 			g.walk(bc, childPath, render(bc), inScope, nil)
 			continue
 		case tolerated:
@@ -283,14 +282,14 @@ func unwrap(bc types.Bytecoder) types.Bytecoder {
 // directive or a jump destination.
 func swappable(bc types.Bytecoder) bool {
 	switch unwrap(bc).(type) {
-	case JUMPDEST, Label, stack.ExpectDepth, stack.SetDepth:
+	case specops.JUMPDEST, specops.Label, stack.ExpectDepth, stack.SetDepth:
 		return false
 	}
 	return true
 }
 
 // commutativeOperands reports whether bcs[i] and bcs[i+1] are the operands of
-// a commutative opcode, as returned by [Fn], in which case swapping them is an
+// a commutative opcode, as returned by [specops.Fn], in which case swapping them is an
 // equivalent mutation.
 func commutativeOperands(bcs []types.Bytecoder, i int) bool {
 	if len(bcs) != 3 || i != 0 {
@@ -335,7 +334,7 @@ func constant(ref, with types.Bytecoder) replacement {
 // comparableKind reports whether bc is of a kind supported by [constant].
 func comparableKind(bc types.Bytecoder) bool {
 	switch bc.(type) {
-	case types.OpCode, Inverted:
+	case types.OpCode, specops.Inverted:
 		return true
 	}
 	_, ok := pushedTag(bc)
@@ -362,22 +361,22 @@ func (g *generator) replacements(ref types.Bytecoder) []replacement {
 	case types.OpCode:
 		return opcodeReplacements(bc)
 
-	case Inverted:
+	case specops.Inverted:
 		var rs []replacement
 		for _, op := range adjacentStackOps(vm.OpCode(bc)) {
-			rs = append(rs, constant(bc, Inverted(op)))
+			rs = append(rs, constant(bc, specops.Inverted(op)))
 		}
 		return rs
 
 	case types.StackPusher:
 		return pushReplacements(ref)
 
-	case Raw:
+	case specops.Raw:
 		if len(bc) == 0 {
 			return nil
 		}
 		inc := func(bc types.Bytecoder) (types.Bytecoder, error) {
-			r := slices.Clone(bc.(Raw))
+			r := slices.Clone(bc.(specops.Raw))
 			if len(r) == 0 {
 				return nil, fmt.Errorf("empty %T", r)
 			}
@@ -420,12 +419,12 @@ func opcodeReplacements(op types.OpCode) []replacement {
 
 	switch o {
 	case vm.ISZERO, vm.NOT:
-		with(Code{})
+		with(specops.Code{})
 	case vm.PUSH0:
-		with(PUSH(1))
+		with(specops.PUSH(1))
 	case vm.JUMPI:
-		with(Code{POP, POP})         // never jump
-		with(Code{SWAP1, POP, JUMP}) // always jump
+		with(specops.Code{specops.POP, specops.POP})                 // never jump
+		with(specops.Code{specops.SWAP1, specops.POP, specops.JUMP}) // always jump
 	}
 	for _, r := range adjacentStackOps(o) {
 		with(types.OpCode(r))
@@ -462,7 +461,7 @@ func pushReplacements(ref types.Bytecoder) []replacement {
 			if !ok {
 				return nil, fmt.Errorf("%T is not a %T", bc, types.StackPusher(nil))
 			}
-			return PUSH(*f(new(uint256.Int).SetBytes(p.ToPush()))), nil
+			return specops.PUSH(*f(new(uint256.Int).SetBytes(p.ToPush()))), nil
 		}
 		to, _ := replace(ref)
 		return replacement{to: to, replace: replace}
@@ -476,12 +475,12 @@ func pushReplacements(ref types.Bytecoder) []replacement {
 	}
 }
 
-// pushedTag returns the tag pushed by bc if it was returned by [PUSH] with a
+// pushedTag returns the tag pushed by bc if it was returned by [specops.PUSH] with a
 // JUMPDEST, Label, or string. The type is unexported so is identified with
 // reflection.
 func pushedTag(bc types.Bytecoder) (string, bool) {
 	t := reflect.TypeOf(bc)
-	if t.PkgPath() != reflect.TypeOf(Code{}).PkgPath() || t.Name() != "pushTag" || t.Kind() != reflect.String {
+	if t.PkgPath() != reflect.TypeOf(specops.Code{}).PkgPath() || t.Name() != "pushTag" || t.Kind() != reflect.String {
 		return "", false
 	}
 	return reflect.ValueOf(bc).String(), true
@@ -513,8 +512,8 @@ func equivalent(a, b types.Bytecoder) bool {
 		y, ok := pushedTag(b)
 		return ok && x == y
 	}
-	x, xOK := a.(Code)
-	y, yOK := b.(Code)
+	x, xOK := a.(specops.Code)
+	y, yOK := b.(specops.Code)
 	if xOK || yOK {
 		return xOK && yOK && slices.EqualFunc(x, y, equivalent)
 	}
@@ -530,11 +529,11 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// render returns a human-readable representation of bc. A [Code] is rendered
-// in bytecode order, which is the reverse of the arguments to [Fn].
+// render returns a human-readable representation of bc. A [specops.Code] is rendered
+// in bytecode order, which is the reverse of the arguments to [specops.Fn].
 func render(bc types.Bytecoder) string {
 	switch bc := bc.(type) {
-	case Code:
+	case specops.Code:
 		if len(bc) == 0 {
 			return "<removed>"
 		}
@@ -548,18 +547,18 @@ func render(bc types.Bytecoder) string {
 	case anything:
 		return "Any()"
 	case permutable:
-		return render(Code(bc.code))
+		return render(specops.Code(bc.code))
 	case types.OpCode:
 		return bc.String()
-	case Inverted:
+	case specops.Inverted:
 		return fmt.Sprintf("Inverted(%v)", vm.OpCode(bc))
 	case types.StackPusher:
 		return fmt.Sprintf("PUSH(%#x)", new(uint256.Int).SetBytes(bc.ToPush()))
-	case JUMPDEST:
+	case specops.JUMPDEST:
 		return fmt.Sprintf("JUMPDEST(%q)", string(bc))
-	case Label:
+	case specops.Label:
 		return fmt.Sprintf("Label(%q)", string(bc))
-	case Raw:
+	case specops.Raw:
 		if len(bc) == 0 {
 			return "Raw{}"
 		}
