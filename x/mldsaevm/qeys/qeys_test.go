@@ -17,6 +17,7 @@
 package qeys
 
 import (
+	"bytes"
 	"crypto/mldsa"
 	"slices"
 	"testing"
@@ -38,9 +39,53 @@ import (
 
 var precompileAddr = common.BytesToAddress([]byte("ML-DSA precompile"))
 
+// A stubPrecompile ignores its input and always returns the same values.
+type stubPrecompile struct {
+	ret []byte
+	err error
+}
+
+func (stubPrecompile) RequiredGas([]byte) uint64 { return 0 }
+
+func (s stubPrecompile) Run([]byte) ([]byte, error) { return s.ret, s.err }
+
+// misbehavingPrecompiles are stubs that return the precompile's validity flag
+// in a way that MUST NOT be accepted.
+var misbehavingPrecompiles = []struct {
+	name string
+	addr common.Address
+	stub stubPrecompile
+}{
+	{
+		name: "reverts with validity flag",
+		stub: stubPrecompile{ret: []byte{31: 1}, err: vm.ErrExecutionReverted},
+	},
+	{
+		name: "trailing bytes after validity flag",
+		stub: stubPrecompile{ret: []byte{31: 1, 63: 0}},
+	},
+	{
+		name: "32 bytes other than validity flag",
+		// All bits set, so a bitwise check of the least significant bit is
+		// insufficient.
+		stub: stubPrecompile{ret: bytes.Repeat([]byte{0xff}, 32)},
+	},
+}
+
+// wellBehavedStub returns the validity flag as the precompile does for a valid
+// signature, demonstrating that [misbehavingPrecompiles] are only rejected
+// because of their misbehaviour.
+var wellBehavedStub = common.BytesToAddress([]byte("well-behaved stub"))
+
 func init() {
 	// TODO(arr4n): this is a hack to inject the precompile.
 	vm.PrecompiledContractsCancun[precompileAddr] = mldsaevm.Precompile{}
+	vm.PrecompiledContractsCancun[wellBehavedStub] = stubPrecompile{ret: []byte{31: 1}}
+	for i := range misbehavingPrecompiles {
+		p := &misbehavingPrecompiles[i]
+		p.addr = common.BytesToAddress([]byte("stub: " + p.name))
+		vm.PrecompiledContractsCancun[p.addr] = p.stub
+	}
 }
 
 func newEVM(t require.TestingT) *vm.EVM {
@@ -383,5 +428,32 @@ func testQeyMissingPrecompile(t tb, deploy deployFunc) {
 		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
 		require.NoError(t, err, "isValidSignature() with missing precompile")
 		require.Equal(t, make([]byte, 32), ret, "isValidSignature() with missing precompile")
+	}
+}
+
+func TestQeyMisbehavingPrecompile(t *testing.T) {
+	testQeyMisbehavingPrecompile(t, deployInitCode)
+}
+
+func testQeyMisbehavingPrecompile(t tb, deploy deployFunc) {
+	evm := newEVM(t)
+
+	for _, params := range paramset.All() {
+		sk := mldsatest.MustKey(t, params)
+		var hash common.Hash
+		sig, err := Signature(params, make([]byte, params.SignatureSize()), "")
+		require.NoErrorf(t, err, "Signature(%s, ...)", params)
+
+		addr := deploy(t, evm, sk.PublicKey(), wellBehavedStub)
+		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
+		require.NoError(t, err, "isValidSignature() with well-behaved stub precompile")
+		require.Equal(t, magicWord(), ret, "isValidSignature() with well-behaved stub precompile")
+
+		for _, p := range misbehavingPrecompiles {
+			addr := deploy(t, evm, sk.PublicKey(), p.addr)
+			ret, _, err := isValidSignature(t, evm, addr, hash, sig)
+			require.NoErrorf(t, err, "isValidSignature() with stub precompile that %s", p.name)
+			require.Equalf(t, make([]byte, 32), ret, "isValidSignature() with stub precompile that %s", p.name)
+		}
 	}
 }
