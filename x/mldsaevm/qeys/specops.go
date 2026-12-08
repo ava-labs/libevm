@@ -88,6 +88,12 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 	)
 	typedKeyLen := 1 + params.PublicKeySize() // v || pk
 
+	// [mut.Fn] is identical to [specops.Fn] when no mutation tolerances are
+	// necessary, and will eventually replace it upstream anyway. Shadowing the
+	// identifier mirrors this behaviour without polluting all call sites with
+	// the `mut` prefix.
+	Fn := mut.Fn
+
 	return Code{
 		Fn(JUMPI,
 			PUSH(sigCheckJumpDest),
@@ -175,11 +181,11 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 					PUSH(wordBits-bits(selectorBytes)),
 					PUSHSelector(isValidSignatureSig),
 				),
-				mut.Fn( // 1 iff all true, so MUL keeps or zeroes magicValue
+				Fn( // 1 iff all true, so MUL keeps or zeroes magicValue
 					mut.Swappable(AND).
 						With(stackSuccess). // STATICCALL did not revert
 						Because("AND instead consumes the success flag directly and DUP copies the identical result, leaving an unused stack item"),
-					mut.Fn(
+					Fn(
 						mut.Swappable(AND).
 							With(Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes))).
 							Because("AND instead combines the success flag with the MLOAD check, which DUP copies for the outer AND with an identical result, leaving an unused stack item"),
