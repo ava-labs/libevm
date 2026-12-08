@@ -36,9 +36,9 @@ type Splicer interface {
 // itself spliced recursively. The spliced Bytecoders are therefore reversed
 // individually, along with all other arguments, rather than as a single unit.
 //
-// With no Splicer arguments, Fn is identical to specops.Fn so SHOULD only be
-// used where a Splicer is passed. The returned Code is a single argument of
-// any parent Fn, as with specops.Fn.
+// With no Splicer arguments, Fn is identical to specops.Fn, for which it is a
+// drop-in replacement. The returned Code is a single argument of any parent
+// Fn, as with specops.Fn.
 func Fn(bcs ...types.Bytecoder) specops.Code {
 	return specops.Code(specops.Fn(splice(bcs)...).Bytecoders())
 }
