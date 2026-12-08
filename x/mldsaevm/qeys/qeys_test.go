@@ -77,22 +77,26 @@ func deploy(t require.TestingT, evm *vm.EVM, data []byte) (common.Address, error
 var isValidSignatureABI abi.Method
 
 func init() {
-	bytes32, err := abi.NewType("bytes32", "", nil)
-	if err != nil {
-		panic(err)
-	}
-	bytes, err := abi.NewType("bytes", "", nil)
-	if err != nil {
-		panic(err)
+	var hash, sig, res abi.Type
+	for typ, dest := range map[string]*abi.Type{
+		"bytes32": &hash,
+		"bytes":   &sig,
+		"bytes4":  &res,
+	} {
+		var err error
+		*dest, err = abi.NewType(typ, "", nil)
+		if err != nil {
+			panic(err)
+		}
 	}
 	isValidSignatureABI = abi.NewMethod(
 		"isValidSignature", "isValidSignature", abi.Function, "view", false, false,
-		abi.Arguments{{Type: bytes32}, {Type: bytes}},
-		abi.Arguments{{Type: bytes32}}, // bytes4 is left-aligned so equivalent
+		abi.Arguments{{Type: hash}, {Type: sig}},
+		abi.Arguments{{Type: res}},
 	)
 }
 
-func isValidSignature(t require.TestingT, evm *vm.EVM, contract common.Address, hash common.Hash, sig []byte) ([]byte, uint64, error) {
+func isValidSignature(t require.TestingT, evm *vm.EVM, contract common.Address, hash common.Hash, sig []byte) (ret []byte, gasUsed uint64, _ error) {
 	args, err := isValidSignatureABI.Inputs.Pack(hash, sig)
 	require.NoErrorf(t, err, "%T.Inputs.Pack(hash, signature)", isValidSignatureABI)
 	const gas = 30e6
