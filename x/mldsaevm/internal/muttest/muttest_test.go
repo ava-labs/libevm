@@ -243,3 +243,33 @@ func setFlag(t *testing.T, name, value string) {
 		require.NoErrorf(t, flag.Set(name, old), "flag.Set(%q, %q)", name, old)
 	})
 }
+
+func TestTestSwappableUnusedPair(t *testing.T) {
+	const (
+		used   = "SUB and CALLVALUE"
+		unused = "CALLVALUE and CALLDATASIZE"
+	)
+	ref := Code{
+		PUSH(7), // allows SUB to be swapped with its first operand
+		Fn(MSTORE,
+			PUSH0,
+			mut.Fn(
+				mut.Swappable(SUB).
+					With(CALLVALUE).Because(used).
+					With(CALLDATASIZE).Because(unused),
+			),
+		),
+		Fn(RETURN, PUSH0, PUSH(32)),
+	}
+
+	rec := &errorRecorder{T: t}
+	muttest.Test(rec, ref, func(tb muttest.TB, m muttest.Mutant) {
+		if tol, ok := m.Tolerance(); !ok || tol.Reason == unused {
+			tb.FailNow()
+		}
+	})
+
+	errs := strings.Join(rec.errors, "\n")
+	require.Containsf(t, errs, unused, "%T.Errorf() calls", t)
+	require.NotContainsf(t, errs, used, "%T.Errorf() calls", t)
+}

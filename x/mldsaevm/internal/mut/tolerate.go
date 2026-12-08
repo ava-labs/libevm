@@ -55,7 +55,7 @@ func Tolerate(bc types.Bytecoder, ts ...Tolerance) types.BytecodeHolder {
 func ToleratePermute(reason string, bcs ...types.Bytecoder) types.BytecodeHolder {
 	return permutable{
 		code:      slices.Clone(bcs),
-		tolerance: &Tolerance{Match: Swapped(), Reason: reason},
+		tolerance: &Tolerance{Match: swapped{}, Reason: reason},
 	}
 }
 
@@ -102,14 +102,25 @@ func Swapped() Matcher {
 // [Mutant.Tolerance].
 func Tolerances(c specops.Code) []*Tolerance {
 	var ts []*Tolerance
+	seen := make(map[*Tolerance]bool)
+	add := func(ps ...*Tolerance) {
+		for _, p := range ps {
+			if !seen[p] {
+				seen[p] = true
+				ts = append(ts, p)
+			}
+		}
+	}
 	var collect func([]types.Bytecoder)
 	collect = func(bcs []types.Bytecoder) {
 		for _, bc := range bcs {
 			switch bc := bc.(type) {
 			case tolerated:
-				ts = append(ts, bc.pointers()...)
+				add(bc.pointers()...)
 			case permutable:
-				ts = append(ts, bc.tolerance)
+				add(bc.tolerance)
+			case swappable:
+				add(bc.tolerance)
 			}
 			if children, _, ok := holder(bc); ok {
 				collect(children)
@@ -169,11 +180,4 @@ func (m ReplacementMatcher) Matches(c Change) bool {
 	return slices.ContainsFunc(m.to, func(to types.Bytecoder) bool {
 		return to == Any() || equivalent(to, rep.To)
 	})
-}
-
-type swapped struct{}
-
-func (swapped) Matches(c Change) bool {
-	_, ok := c.(Swap)
-	return ok
 }
