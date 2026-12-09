@@ -25,7 +25,7 @@ import (
 	. "github.com/arr4n/specops" //lint:ignore ST1001 SpecOps DSL is designed to be dot-imported
 	"github.com/arr4n/specops/stack"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/mut"
+	"github.com/arr4n/specops/mut"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 )
 
@@ -88,12 +88,6 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 	inputPrefixLen := 1 + params.PublicKeySize() + 1 + len(context) // v || pk || c || context
 	sigLen := params.SignatureSize()
 
-	// [mut.Fn] is identical to [specops.Fn] when no mutation tolerances are
-	// necessary, and will eventually replace it upstream anyway. Shadowing the
-	// identifier mirrors this behaviour without polluting all call sites with
-	// the `mut` prefix.
-	Fn := mut.Fn
-
 	return Code{
 		Fn(JUMPI,
 			PUSH(sigCheckJumpDest),
@@ -101,7 +95,7 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 				Fn(ISZERO, CALLVALUE),
 				Fn(EQ,
 					Fn(
-						mut.Tolerate(SHR, mut.ReplacedBy(SAR).Because("the selector's most significant bit is 0 so it can't be matched by a sign-extended word")),
+						SHR.Tolerate(mut.ReplacedBy(SAR).Because("the selector's most significant bit is 0 so it can't be matched by a sign-extended word")),
 						PUSH(wordBits-bits(selectorBytes)),
 						Fn(CALLDATALOAD, PUSH0),
 					),
@@ -114,7 +108,7 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 		stack.ExpectDepth(0),
 		// else
 		Fn(REVERT,
-			mut.Tolerate(PUSH0, mut.ReplacedBy(mut.Any()).Because("the offset of zero-length data is irrelevant")),
+			PUSH0.Tolerate(mut.ReplacedBy(mut.Any()).Because("the offset of zero-length data is irrelevant")),
 			PUSH0,
 		),
 
@@ -134,7 +128,7 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 		stack.ExpectDepth(1), // [payloadPos]
 		// else
 		Fn(RETURN, // zero, i.e. not the magic value
-			mut.Tolerate(PUSH0, mut.ReplacedBy(mut.Any()).Because("memory is yet to be written so is all zero")),
+			PUSH0.Tolerate(mut.ReplacedBy(mut.Any()).Because("memory is yet to be written so is all zero")),
 			PUSH(wordBytes),
 		),
 
@@ -148,11 +142,11 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 			Fn(CODECOPY, PUSH0, PUSH(inputPrefixPos), PUSH(inputPrefixLen)),
 		),
 		Fn(STATICCALL,
-			mut.Tolerate(GAS, mut.ReplacedBy(mut.Any()).Because("the precompile is yet to be priced so any amount of gas suffices")),
+			GAS.Tolerate(mut.ReplacedBy(mut.Any()).Because("the precompile is yet to be priced so any amount of gas suffices")),
 			PUSH(precompile),
 			PUSH0, PUSH(inputPrefixLen+sigLen+hashBytes),
 			PUSH0,
-			mut.Tolerate(PUSH(precompileResultBytes), mut.ReplacedBy(PUSH(precompileResultBytes+1)).Because("at most RETURNDATASIZE bytes are copied")),
+			PUSH(precompileResultBytes).Tolerate(mut.ReplacedBy(PUSH(precompileResultBytes+1)).Because("at most RETURNDATASIZE bytes are copied")),
 		), // success
 		stack.ExpectDepth(2), // [payloadPos, success]
 
@@ -162,7 +156,7 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 		Fn(MSTORE,
 			PUSH0,
 			Fn(
-				mut.Tolerate(MUL, mut.ReplacedBy(DIV).Because("the multiplier is 0 or 1, and DIV by 0 returns 0")),
+				MUL.Tolerate(mut.ReplacedBy(DIV).Because("the multiplier is 0 or 1, and DIV by 0 returns 0")),
 				Fn(SHL, // magicValue
 					PUSH(wordBits-bits(selectorBytes)),
 					PUSHSelector(isValidSignatureSig),
