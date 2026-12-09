@@ -68,18 +68,6 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 	bits := func(bytes int) int { return 8 * bytes }
 
 	const (
-		stackPayloadPos = Inverted(DUP1) + iota
-		stackSuccess
-	)
-	pushPayloadPos := Code{
-		stack.ExpectDepth(0),
-		Fn(ADD,
-			PUSH(selectorBytes+payloadLenBytes),      // 4 + 32
-			Fn(CALLDATALOAD, PUSH(payloadOffsetPos)), // payloadOffset
-		), // payloadPos
-	}
-
-	const (
 		isValidSignatureSig = "isValidSignature(bytes32,bytes)"
 		inputPrefixPos      = Label("v || pk || c || context")
 		sigCheckJumpDest    = JUMPDEST("isValidSignature")
@@ -88,6 +76,10 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 	inputPrefixLen := 1 + params.PublicKeySize() + 1 + len(context) // v || pk || c || context
 	sigLen := params.SignatureSize()
 
+	const (
+		stackPayloadPos = Inverted(DUP1) + iota
+		stackSuccess
+	)
 	return Code{
 		Fn(JUMPI,
 			PUSH(sigCheckJumpDest),
@@ -113,7 +105,10 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 		),
 
 		JUMPDEST(sigCheckJumpDest), stack.SetDepth(0),
-		pushPayloadPos,
+		Fn(ADD,
+			PUSH(selectorBytes+payloadLenBytes),      // 4 + 32
+			Fn(CALLDATALOAD, PUSH(payloadOffsetPos)), // payloadOffset
+		), // payloadPos
 		stack.ExpectDepth(1), // [payloadPos]
 
 		// The precompile treats all bytes after the signature as the message so
