@@ -116,11 +116,13 @@ func requireResult(t require.TestingT, got, want []byte, gotErr, wantErr error, 
 	}
 	// [vm.EVMInterpreter.Run] returns / expects exact error equality.
 	if !bytes.Equal(got, want) || gotErr != wantErr {
-		t.Errorf("%s got (%#x, %v); want(%#x, %v)", fmt.Sprintf(msg, args...), got, gotErr, want, wantErr)
+		t.Errorf("%s got (%#x, %v); want (%#x, %v)", fmt.Sprintf(msg, args...), got, gotErr, want, wantErr)
 		t.FailNow()
 	}
 }
 
+// RequirePrecompileAcceptSig fails t unless got and err are the result of the
+// precompile accepting a signature: the 32-byte word 1 and a nil error.
 func RequirePrecompileAcceptSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
 	if t, ok := helper(t); ok {
 		t.Helper()
@@ -128,6 +130,8 @@ func RequirePrecompileAcceptSig(t require.TestingT, got []byte, err error, msg s
 	requireResult(t, got, []byte{31: 1}, err, nil, msg, args...)
 }
 
+// RequireQeyAcceptSig fails t unless got and err are the result of a Qey
+// accepting a signature: [MagicWord] and a nil error.
 func RequireQeyAcceptSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
 	if t, ok := helper(t); ok {
 		t.Helper()
@@ -135,6 +139,8 @@ func RequireQeyAcceptSig(t require.TestingT, got []byte, err error, msg string, 
 	requireResult(t, got, MagicWord(), err, nil, msg, args...)
 }
 
+// RequirePrecompileRejectSig fails t unless got and err are the result of the
+// precompile rejecting a signature: empty output and a nil error.
 func RequirePrecompileRejectSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
 	if t, ok := helper(t); ok {
 		t.Helper()
@@ -142,6 +148,8 @@ func RequirePrecompileRejectSig(t require.TestingT, got []byte, err error, msg s
 	requireResult(t, got, nil, err, nil, msg, args...)
 }
 
+// RequireQeyRejectSig fails t unless got and err are the result of a Qey
+// rejecting a signature: a zero word and a nil error.
 func RequireQeyRejectSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
 	if t, ok := helper(t); ok {
 		t.Helper()
@@ -149,6 +157,8 @@ func RequireQeyRejectSig(t require.TestingT, got []byte, err error, msg string, 
 	requireResult(t, got, make([]byte, 32), err, nil, msg, args...)
 }
 
+// RequireRevertEmpty fails t unless got and err are the result of a revert
+// without data: empty output and exactly [vm.ErrExecutionReverted].
 func RequireRevertEmpty(t require.TestingT, got []byte, err error, msg string, args ...any) {
 	if t, ok := helper(t); ok {
 		t.Helper()
