@@ -88,6 +88,10 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 	)
 	typedKeyLen := 1 + params.PublicKeySize() // v || pk
 
+	// payloadLen = s + 1 + c, and len(v || pk) + 1 + c < s for all parameter
+	// sets, so both payloadLen and len(v || pk) + payloadLen are in [s, 2s).
+	const payloadModSigSize = "x mod s == x - s for x in [s, 2s)"
+
 	// [mut.Fn] is identical to [specops.Fn] when no mutation tolerances are
 	// necessary, and will eventually replace it upstream anyway. Shadowing the
 	// identifier mirrors this behaviour without polluting all call sites with
@@ -147,19 +151,28 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		),
 
 		JUMPDEST(lengthOK), stack.SetDepth(2), // [payloadPos, payloadLen]
-		// Precompile input: v || pk || sig || c || context || hash
+		// Precompile input: v || pk || c || context || sig || hash, written
+		// from the end so that an over-long write is overwritten by the next.
 		mut.ToleratePermute(
-			"the typed key (v || pk), the payload, and the hash are written to disjoint memory",
-			Fn(CODECOPY,
-				PUSH0,
-				PUSH(typedKeyPos),
-				mut.Tolerate(PUSH(typedKeyLen), mut.ReplacedBy(PUSH(typedKeyLen+1)).Because("the extra byte is overwritten by the payload")),
-			),
-			Fn(CALLDATACOPY, PUSH(typedKeyLen), stackPayloadPos, stackPayloadLen),
+			"the typed key (v || pk), c || context, the signature, and the hash are written to disjoint memory",
 			Fn(MSTORE,
 				Fn(ADD, PUSH(typedKeyLen), stackPayloadLen),
 				Fn(CALLDATALOAD, PUSH(hashPos)),
 			),
+			Fn(CALLDATACOPY, // sig
+				Fn(mut.Tolerate(SUB, mut.ReplacedBy(MOD).Because(payloadModSigSize)),
+					Fn(ADD, PUSH(typedKeyLen), stackPayloadLen),
+					PUSH(params.SignatureSize()),
+				),
+				stackPayloadPos,
+				PUSH(params.SignatureSize()),
+			),
+			Fn(CALLDATACOPY, // c || context
+				PUSH(typedKeyLen),
+				Fn(ADD, stackPayloadPos, PUSH(params.SignatureSize())),
+				Fn(mut.Tolerate(SUB, mut.ReplacedBy(MOD).Because(payloadModSigSize)), stackPayloadLen, PUSH(params.SignatureSize())),
+			),
+			Fn(CODECOPY, PUSH0, PUSH(typedKeyPos), PUSH(typedKeyLen)),
 		),
 		Fn(STATICCALL,
 			mut.Tolerate(GAS, mut.ReplacedBy(mut.Any()).Because("the precompile is yet to be priced so any amount of gas suffices")),

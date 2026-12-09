@@ -36,9 +36,9 @@ const maxContextLength = 255
 //   - 1 byte: the parameter-set selector: 44, 65, or 87 for ML-DSA-44,
 //     ML-DSA-65, or ML-DSA-87, respectively;
 //   - p bytes: the public key, where p is [mldsa.Parameters.PublicKeySize];
-//   - s bytes: the signature, where s is [mldsa.Parameters.SignatureSize];
 //   - 1 byte: c, the length of the context string;
-//   - c bytes: the context string; and
+//   - c bytes: the context string;
+//   - s bytes: the signature, where s is [mldsa.Parameters.SignatureSize]; and
 //   - all remaining bytes: the message.
 //
 // If the signature is valid, Run returns a 32-byte word equal to 1, otherwise
@@ -76,17 +76,16 @@ func verify(input []byte) bool {
 	input = input[1:]
 
 	p, s := params.PublicKeySize(), params.SignatureSize()
-	if len(input) < p+s+1 {
+	if len(input) < p+1 {
 		return false
 	}
-	pub, sig := input[:p], input[p:p+s]
-	c := int(input[p+s])
-	input = input[p+s+1:]
+	pub, c := input[:p], int(input[p])
+	input = input[p+1:]
 
-	if len(input) < c {
+	if len(input) < c+s {
 		return false
 	}
-	context, msg := string(input[:c]), input[c:]
+	context, sig, msg := string(input[:c]), input[c:c+s], input[c+s:]
 
 	pk, err := mldsa.NewPublicKey(params, pub)
 	if err != nil {
@@ -110,8 +109,8 @@ func Input(pk *mldsa.PublicKey, sig []byte, context string, msg []byte) ([]byte,
 		return nil, fmt.Errorf("context of length %d exceeds maximum of %d", n, maxContextLength)
 	}
 	return slices.Concat(
-		[]byte{sel}, pk.Bytes(), sig,
+		[]byte{sel}, pk.Bytes(),
 		[]byte{byte(len(context))}, []byte(context),
-		msg,
+		sig, msg,
 	), nil
 }

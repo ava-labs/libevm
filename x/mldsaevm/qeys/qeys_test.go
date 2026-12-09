@@ -282,10 +282,11 @@ func qeyTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T) 
 		hijackedHash := common.BytesToHash(suffix)
 
 		smuggler := slices.Concat(sig, prefix)
-		v, _ := paramset.Selector(s.Params())
-		input := slices.Concat([]byte{v}, s.SK.PublicKey().Bytes(), smuggler, hijackedHash[:])
+		// A Qey without a length check would pass this to the precompile.
+		input, err := mldsaevm.Input(s.SK.PublicKey(), s.Sig, s.Context, slices.Concat(prefix, hijackedHash[:]))
+		require.NoErrorf(t, err, "mldsaevm.Input(%s public key, ...)", s.Params())
 
-		// The precompile accepts because (smuggler || hijackedHash) == (sig || msg).
+		// The precompile accepts because (prefix || hijackedHash) == msg.
 		got, err := mldsaevm.Precompile{}.Run(input)
 		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
 		// But the Qey rejects because the signature-length check fails before
