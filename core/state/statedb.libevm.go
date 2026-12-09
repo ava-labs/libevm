@@ -21,6 +21,7 @@ import (
 
 	"github.com/ava-labs/libevm/common"
 	"github.com/ava-labs/libevm/core/state/snapshot"
+	"github.com/ava-labs/libevm/crypto"
 	"github.com/ava-labs/libevm/libevm"
 	"github.com/ava-labs/libevm/libevm/register"
 	"github.com/ava-labs/libevm/libevm/stateconf"
@@ -29,6 +30,38 @@ import (
 // TxHash returns the current transaction hash set by [StateDB.SetTxContext].
 func (s *StateDB) TxHash() common.Hash {
 	return s.thash
+}
+
+// GetStorageProof returns the Merkle proof of the storage slot that
+// [StateDB.GetState] reads when passed the same arguments
+func (s *StateDB) GetStorageProof(
+	addr common.Address, key common.Hash, opts ...stateconf.StateDBStateOption,
+) (provenKey common.Hash, proof [][]byte, _ error) {
+	provenKey = transformStateKey(addr, key, opts...)
+	stateObject := s.getStateObject(addr)
+	if stateObject == nil {
+		return provenKey, nil, nil
+	}
+	tr, err := stateObject.getTrie()
+	if err != nil {
+		return common.Hash{}, nil, err
+	}
+	var nodes proofList
+	if err := tr.Prove(crypto.Keccak256(provenKey.Bytes()), &nodes); err != nil {
+		return common.Hash{}, nil, err
+	}
+	return provenKey, nodes, nil
+}
+
+type proofList [][]byte
+
+func (l *proofList) Put(_ []byte, value []byte) error {
+	*l = append(*l, value)
+	return nil
+}
+
+func (l *proofList) Delete([]byte) error {
+	panic("not supported")
 }
 
 // SnapshotTree mirrors the functionality of a [snapshot.Tree], allowing for

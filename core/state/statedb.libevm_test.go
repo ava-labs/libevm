@@ -26,9 +26,12 @@ import (
 	"github.com/ava-labs/libevm/core/rawdb"
 	"github.com/ava-labs/libevm/core/state/snapshot"
 	"github.com/ava-labs/libevm/core/types"
+	"github.com/ava-labs/libevm/crypto"
 	"github.com/ava-labs/libevm/ethdb"
+	"github.com/ava-labs/libevm/ethdb/memorydb"
 	"github.com/ava-labs/libevm/libevm"
 	"github.com/ava-labs/libevm/libevm/stateconf"
+	"github.com/ava-labs/libevm/rlp"
 	"github.com/ava-labs/libevm/trie"
 	"github.com/ava-labs/libevm/trie/trienode"
 	"github.com/ava-labs/libevm/trie/triestate"
@@ -236,4 +239,128 @@ func TestTransformStateKey(t *testing.T) {
 	assertEq(t, flippedKey, updatedVal, noTransform)
 	assertCommittedEq(t, regularKey, flippedVal)
 	assertCommittedEq(t, flippedKey, flippedVal, noTransform)
+}
+
+// clearLowBitOfFirstByte is a [StateDBHooks] that maps every pair of storage
+// keys differing only in the lowest bit of their first byte onto the same slot.
+type clearLowBitOfFirstByte struct{}
+
+func clearLowBit(h common.Hash) common.Hash {
+	h[0] &^= 1
+	return h
+}
+
+func (clearLowBitOfFirstByte) TransformStateKey(_ common.Address, key common.Hash) common.Hash {
+	return clearLowBit(key)
+}
+
+func TestGetStorageProof(t *testing.T) {
+	TestOnlyClearRegisteredExtras()
+	RegisterExtras(clearLowBitOfFirstByte{})
+	t.Cleanup(TestOnlyClearRegisteredExtras)
+
+	rawdb := rawdb.NewMemoryDatabase()
+	tdb := triedb.NewDatabase(rawdb, nil)
+	db := NewDatabaseWithNodeDB(rawdb, tdb)
+	sdb, err := New(types.EmptyRootHash, db, nil)
+	require.NoErrorf(t, err, "New()")
+
+	noTransform := stateconf.SkipStateKeyTransformation()
+	var (
+		addr  = common.Address{'s', 't', 'o', 'r', 'e'}
+		odd   = common.Hash{1, 'o', 'd', 'd'}
+		even  = common.Hash{2, 'e', 'v', 'e', 'n'}
+		empty = common.Hash{3, 'e', 'm', 'p', 't', 'y'}
+
+		transformedVal = common.Hash{'t', 'r', 'a', 'n', 's', 'f', 'o', 'r', 'm', 'e', 'd'}
+		rawVal         = common.Hash{'r', 'a', 'w'}
+		evenVal        = common.Hash{'e', 'v', 'e', 'n'}
+	)
+	sdb.SetState(addr, odd, transformedVal)
+	sdb.SetState(addr, odd, rawVal, noTransform)
+	sdb.SetState(addr, even, evenVal)
+
+	root, err := sdb.Commit(0, false)
+	require.NoErrorf(t, err, "%T.Commit()", sdb)
+	require.NoErrorf(t, tdb.Commit(root, false), "%T.Commit()", tdb)
+	sdb, err = New(root, db, nil)
+	require.NoErrorf(t, err, "New()")
+	storageRoot := sdb.GetStorageRoot(addr)
+
+	tests := []struct {
+		name          string
+		key           common.Hash
+		opts          []stateconf.StateDBStateOption
+		wantProvenKey common.Hash
+		wantVal       common.Hash
+	}{
+		{
+			name:          "odd_first_byte",
+			key:           odd,
+			wantProvenKey: clearLowBit(odd),
+			wantVal:       transformedVal,
+		},
+		{
+			name:          "odd_first_byte_without_transformation",
+			key:           odd,
+			opts:          []stateconf.StateDBStateOption{noTransform},
+			wantProvenKey: odd,
+			wantVal:       rawVal,
+		},
+		{
+			name:          "even_first_byte",
+			key:           even,
+			wantProvenKey: even,
+			wantVal:       evenVal,
+		},
+		{
+			name:          "empty_slot",
+			key:           empty,
+			wantProvenKey: clearLowBit(empty),
+		},
+		{
+			name:          "empty_slot_without_transformation",
+			key:           empty,
+			opts:          []stateconf.StateDBStateOption{noTransform},
+			wantProvenKey: empty,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equalf(t, tt.wantVal, sdb.GetState(addr, tt.key, tt.opts...), "%T.GetState()", sdb)
+
+			provenKey, proof, err := sdb.GetStorageProof(addr, tt.key, tt.opts...)
+			require.NoErrorf(t, err, "%T.GetStorageProof()", sdb)
+			assert.Equalf(t, tt.wantProvenKey, provenKey, "%T.GetStorageProof() proven key", sdb)
+
+			got := verifyStorageProof(t, storageRoot, provenKey, proof)
+			assert.Equalf(t, tt.wantVal, got, "value proven at keccak256(%T.GetStorageProof() proven key)", sdb)
+		})
+	}
+
+	t.Run("non_existent_account", func(t *testing.T) {
+		provenKey, proof, err := sdb.GetStorageProof(common.Address{'n', 'o', 'n', 'e'}, odd)
+		require.NoErrorf(t, err, "%T.GetStorageProof()", sdb)
+		assert.Equalf(t, clearLowBit(odd), provenKey, "%T.GetStorageProof() proven key", sdb)
+		assert.Emptyf(t, proof, "%T.GetStorageProof() proof", sdb)
+	})
+}
+
+// verifyStorageProof verifies the proof of key against the storage-trie root,
+// returning the proven value, which is zero for a proof of absence.
+func verifyStorageProof(tb testing.TB, root, key common.Hash, proof [][]byte) common.Hash {
+	tb.Helper()
+	db := memorydb.New()
+	for _, node := range proof {
+		require.NoError(tb, db.Put(crypto.Keccak256(node), node), "memorydb.Put()")
+	}
+	enc, err := trie.VerifyProof(root, crypto.Keccak256(key.Bytes()), db)
+	require.NoErrorf(tb, err, "trie.VerifyProof(%v, keccak256(%v), ...)", root, key)
+	if len(enc) == 0 {
+		return common.Hash{}
+	}
+	var val []byte
+	require.NoErrorf(tb, rlp.DecodeBytes(enc, &val), "rlp.DecodeBytes(proven value of %v)", key)
+	return common.BytesToHash(val)
 }
