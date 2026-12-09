@@ -44,9 +44,8 @@ func precompileProp(testing.TB) func(*rapid.T) {
 		input, err := Input(s.SK.PublicKey(), s.Sig, s.Context, s.Msg)
 		require.NoErrorf(t, err, "Input(%s public key, ...)", s.Params())
 
-		valid := []byte{31: 1}
 		got, err := Precompile{}.Run(input)
-		mldsatest.RequireResult(t, got, err, mldsatest.Result{Ret: valid}, "%T.Run(<valid input>)", Precompile{})
+		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<valid input>)", Precompile{})
 
 		offsets := struct{ pub, sig, c, context, msg int }{
 			pub: 1,
@@ -102,6 +101,6 @@ func precompileProp(testing.TB) func(*rapid.T) {
 
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
 		got, err = Precompile{}.Run(bad)
-		mldsatest.RequireResult(t, got, err, mldsatest.Result{}, "%T.Run(<%s>)", Precompile{}, unhappy)
+		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(<%s>)", Precompile{}, unhappy)
 	}
 }

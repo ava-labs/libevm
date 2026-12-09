@@ -24,6 +24,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
@@ -93,26 +94,64 @@ func DrawAndCall(t *rapid.T, fns map[string]func(), label string) string {
 	return name
 }
 
-// A Result is the return data and error of an EVM call, contract creation, or
-// precompile.
-type Result struct {
-	Ret []byte
-	Err error
+type tHelper interface{ Helper() }
+
+func helper(t require.TestingT) (h tHelper, ok bool) {
+	h, ok = t.(tHelper)
+	return
 }
 
-// RequireResult fails t unless ret and err equal want.Ret and want.Err.
-//
-// libevm returns revert data alongside
-// [github.com/ethereum/go-ethereum/core/vm.ErrExecutionReverted], and checks
-// for the error by equality, not [errors.Is], so the return data and the
-// precise error MUST always be asserted together. Errors are therefore compared
-// with ==, and return data with [bytes.Equal].
-func RequireResult(t require.TestingT, ret []byte, err error, want Result, msgAndArgs ...any) {
-	if h, ok := t.(interface{ Helper() }); ok {
-		h.Helper()
+// MagicWord is neither please nor abracadabra; it is the ERC-1271 magic value,
+// 0x1626ba7e, as a left-aligned word.
+func MagicWord() []byte {
+	return []byte{
+		0x16, 0x26, 0xba, 0x7e,
+		31: 0,
 	}
-	if bytes.Equal(ret, want.Ret) && err == want.Err {
-		return
+}
+
+func requireResult(t require.TestingT, got, want []byte, gotErr, wantErr error, msg string, args ...any) {
+	if t, ok := helper(t); ok {
+		t.Helper()
 	}
-	require.Fail(t, fmt.Sprintf("got (%#x, %v); want (%#x, %v)", ret, err, want.Ret, want.Err), msgAndArgs...)
+	// [vm.EVMInterpreter.Run] returns / expects exact error equality.
+	if !bytes.Equal(got, want) || gotErr != wantErr {
+		t.Errorf("%s got (%#x, %v); want(%#x, %v)", fmt.Sprintf(msg, args...), got, gotErr, want, wantErr)
+		t.FailNow()
+	}
+}
+
+func RequirePrecompileAcceptSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
+	if t, ok := helper(t); ok {
+		t.Helper()
+	}
+	requireResult(t, got, []byte{31: 1}, err, nil, msg, args...)
+}
+
+func RequireQeyAcceptSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
+	if t, ok := helper(t); ok {
+		t.Helper()
+	}
+	requireResult(t, got, MagicWord(), err, nil, msg, args...)
+}
+
+func RequirePrecompileRejectSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
+	if t, ok := helper(t); ok {
+		t.Helper()
+	}
+	requireResult(t, got, nil, err, nil, msg, args...)
+}
+
+func RequireQeyRejectSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
+	if t, ok := helper(t); ok {
+		t.Helper()
+	}
+	requireResult(t, got, make([]byte, 32), err, nil, msg, args...)
+}
+
+func RequireRevertEmpty(t require.TestingT, got []byte, err error, msg string, args ...any) {
+	if t, ok := helper(t); ok {
+		t.Helper()
+	}
+	requireResult(t, got, nil, err, vm.ErrExecutionReverted, msg, args...)
 }
