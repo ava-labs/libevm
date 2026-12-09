@@ -711,34 +711,24 @@ func (s *BlockChainAPI) GetProof(ctx context.Context, address common.Address, st
 	storageRoot := statedb.GetStorageRoot(address)
 
 	if len(keys) > 0 {
-		var storageTrie state.Trie
-		if storageRoot != types.EmptyRootHash && storageRoot != (common.Hash{}) {
-			id := trie.StorageTrieID(header.Root, crypto.Keccak256Hash(address.Bytes()), storageRoot)
-			st, err := trie.NewStateTrie(id, statedb.Database().TrieDB())
+		for i, key := range keys {
+			provenKey, nodes, err := statedb.GetStorageProof(address, key)
 			if err != nil {
 				return nil, err
 			}
-			storageTrie = st
-		}
-		// Create the proofs for the storageKeys.
-		for i, key := range keys {
 			// Output key encoding is a bit special: if the input was a 32-byte hash, it is
 			// returned as such. Otherwise, we apply the QUANTITY encoding mandated by the
 			// JSON-RPC spec for getProof. This behavior exists to preserve backwards
 			// compatibility with older client versions.
 			var outputKey string
 			if keyLengths[i] != 32 {
-				outputKey = hexutil.EncodeBig(key.Big())
+				outputKey = hexutil.EncodeBig(provenKey.Big())
 			} else {
-				outputKey = hexutil.Encode(key[:])
+				outputKey = hexutil.Encode(provenKey[:])
 			}
-			if storageTrie == nil {
-				storageProof[i] = StorageResult{outputKey, &hexutil.Big{}, []string{}}
-				continue
-			}
-			var proof proofList
-			if err := storageTrie.Prove(crypto.Keccak256(key.Bytes()), &proof); err != nil {
-				return nil, err
+			proof := make(proofList, 0, len(nodes))
+			for _, n := range nodes {
+				proof = append(proof, hexutil.Encode(n))
 			}
 			value := (*hexutil.Big)(statedb.GetState(address, key).Big())
 			storageProof[i] = StorageResult{outputKey, value, proof}
