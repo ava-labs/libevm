@@ -68,8 +68,7 @@ func precompileProp(testing.TB) func(*rapid.T) {
 				bad[0] = mldsatest.NotEqual(t, rapid.Byte(), input[0], "invalid selector")
 			},
 			"tampered signature": func() {
-				i := rapid.IntRange(offsets.sig, offsets.c-1).Draw(t, "tampered signature byte")
-				bad[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
+				mldsatest.TamperWith(t, bad[offsets.sig:offsets.c], "signature")
 			},
 			"truncated": func() {
 				// Truncate within the header; any longer prefix leaves
@@ -88,14 +87,12 @@ func precompileProp(testing.TB) func(*rapid.T) {
 		}
 		if len(s.Context) > 0 {
 			corruptions["tampered context"] = func() {
-				i := rapid.IntRange(offsets.context, offsets.msg-1).Draw(t, "tampered context byte")
-				bad[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
+				mldsatest.TamperWith(t, bad[offsets.context:offsets.msg], "context")
 			}
 		}
 		if len(s.Msg) > 0 {
 			corruptions["tampered message"] = func() {
-				i := rapid.IntRange(offsets.msg, len(input)-1).Draw(t, "tampered message byte")
-				bad[i] ^= mldsatest.NotEqual(t, rapid.Byte(), 0, "mask")
+				mldsatest.TamperWith(t, bad[offsets.msg:], "message")
 			}
 		}
 
