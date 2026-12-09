@@ -49,7 +49,7 @@ Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty
 
 A Qey is written in [SpecOps](https://github.com/arr4n/specops), compiled by `qeys.InitCode()`, and tested against a production EVM implementation.
 
-`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly the ML-DSA signature, as returned by `qeys.Signature()`, made with the Qey's context; any other length is rejected. All other calls revert, as do any call or deployment with non-zero value.
+`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly the ML-DSA signature, made with the Qey's context; any other length is rejected. All other calls revert, as do any call or deployment with non-zero value.
 
 > [!NOTE]
 > Safe v1.5.0 calls `isValidSignature(bytes32,bytes)`, which a Qey implements. Safe v1.3.0 and v1.4.1 instead call the legacy `isValidSignature(bytes,bytes)`, which is not (yet) supported.
@@ -74,6 +74,5 @@ tx := types.NewTx(&types.DynamicFeeTx{
 
 // Signing; the message MUST be the hash passed to isValidSignature() and the
 // context MUST be the one passed to InitCode()
-sig, err := sk.Sign(nil, hash[:], &mldsa.Options{Context: context})
-signature, err := qeys.Signature(sk.PublicKey().Parameters(), sig)
+signature, err := sk.Sign(nil, hash[:], &mldsa.Options{Context: context})
 ```

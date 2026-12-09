@@ -219,10 +219,7 @@ func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		hash, s := mldsatest.DrawSignedHash(t)
 		addr := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 
-		sig, err := Signature(s.Params(), s.Sig)
-		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
-
-		got, gas, err := isValidSignature(t, evm, addr, hash, sig)
+		got, gas, err := isValidSignature(t, evm, addr, hash, s.Sig)
 		mldsatest.RequireQeyAcceptSig(t, got, err, "isValidSignature(<valid signature>)")
 		t.Logf("%s isValidSignature() gas: %d", s.Params(), gas)
 
@@ -231,21 +228,21 @@ func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 				hash = mldsatest.NotEqual(t, mldsatest.GenHash, hash, "wrong hash")
 			},
 			"tampered signature": func() {
-				mldsatest.TamperWith(t, sig, "signature")
+				mldsatest.TamperWith(t, s.Sig, "signature")
 			},
 			"Qey with other context": func() {
 				other := mldsatest.NotEqual(t, mldsatest.GenContext, s.Context, "other context")
 				addr = deploy(t, evm, s.SK.PublicKey(), other, precompileAddr)
 			},
 			"trailing bytes": func() {
-				sig = append(sig, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "trailing bytes")...)
+				s.Sig = append(s.Sig, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "trailing bytes")...)
 			},
 			"truncated": func() {
-				sig = sig[:rapid.IntRange(0, len(sig)-1).Draw(t, "truncate")]
+				s.Sig = s.Sig[:rapid.IntRange(0, len(s.Sig)-1).Draw(t, "truncate")]
 			},
 		}
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
-		got, _, err = isValidSignature(t, evm, addr, hash, sig)
+		got, _, err = isValidSignature(t, evm, addr, hash, s.Sig)
 		mldsatest.RequireQeyRejectSig(t, got, err, "isValidSignature(<%s>)", unhappy)
 	}
 }
@@ -276,13 +273,11 @@ func qeyTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T) 
 		// attacker has arranged to end with the hash of a transaction they want
 		// approved.
 		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 33, -1))
-		sig, err := Signature(s.Params(), s.Sig)
-		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
 
 		prefix, suffix := split(s.Msg, len(s.Msg)-32)
 		hijackedHash := common.BytesToHash(suffix)
 
-		smuggler := slices.Concat(sig, prefix)
+		smuggler := slices.Concat(s.Sig, prefix)
 		// A Qey without a length check would pass this to the precompile.
 		v, _ := paramset.Selector(s.Params())
 		input := slices.Concat(
@@ -405,9 +400,7 @@ func qeyNonZeroValueProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		hash, s := mldsatest.DrawSignedHash(t)
 		addr := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 
-		sig, err := Signature(s.Params(), s.Sig)
-		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
-		args, err := isValidSignatureABI.Inputs.Pack(hash, sig)
+		args, err := isValidSignatureABI.Inputs.Pack(hash, s.Sig)
 		require.NoErrorf(t, err, "%T.Inputs.Pack(hash, signature)", isValidSignatureABI)
 		calldata := slices.Concat(isValidSignatureABI.ID, args)
 
@@ -436,10 +429,8 @@ func testQeyMissingPrecompile(t tb, deploy deployFunc) {
 		addr := deploy(t, evm, sk.PublicKey(), "", missing)
 
 		var hash common.Hash
-		raw, err := sk.Sign(nil, hash[:], nil)
+		sig, err := sk.Sign(nil, hash[:], nil)
 		require.NoErrorf(t, err, "%T.Sign(...)", sk)
-		sig, err := Signature(params, raw)
-		require.NoErrorf(t, err, "Signature(%s, ...)", params)
 
 		got, _, err := isValidSignature(t, evm, addr, hash, sig)
 		mldsatest.RequireQeyRejectSig(t, got, err, "isValidSignature() with missing precompile equivalent to failed verification")
@@ -459,9 +450,6 @@ func testQeyMisbehavingPrecompile(t tb, deploy deployFunc) {
 			hash common.Hash
 			sig  = make([]byte, params.SignatureSize())
 		)
-		sig, err := Signature(params, sig)
-		require.NoErrorf(t, err, "Signature(%s, ...)", params)
-
 		addr := deploy(t, evm, sk.PublicKey(), "", allSigsValidStub)
 		got, _, err := isValidSignature(t, evm, addr, hash, sig)
 		mldsatest.RequireQeyAcceptSig(t, got, err, "isValidSignature() with well-behaved stub precompile")
