@@ -338,19 +338,34 @@ func qeyConstructorProp(t require.TestingT) func(*rapid.T) {
 }
 
 func TestQeyWrongSelector(t *testing.T) {
-	testQeyWrongSelector(t, deployInitCode)
+	rapid.Check(t, qeyWrongSelectorProp(t, deployInitCode))
 }
 
-func testQeyWrongSelector(t tb, deploy deployFunc) {
-	evm := newEVM(t)
-	for _, params := range paramset.All() {
-		addr := deploy(t, evm, mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
+func FuzzQeyWrongSelector(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(qeyWrongSelectorProp(f, deployInitCode)))
+}
 
-		calldata := []byte{0xde, 0xad, 0xbe, 0xef}
-		got, _, err := evm.StaticCall(caller, addr, calldata, 1e6)
-		// TODO(arr4n) we might want to revert with Solidity-like `Error` data
-		// for precise targeting of unhappy paths.
-		mldsatest.RequireRevertEmpty(t, got, err, "%T.StaticCall(..., %#x, ...)", evm, calldata)
+func qeyWrongSelectorProp(t tb, deploy deployFunc) func(*rapid.T) {
+	evm := newEVM(t)
+
+	var magic [4]byte
+	copy(magic[:], mldsatest.MagicWord())
+
+	selGen := rapid.Custom(func(t *rapid.T) (sel [4]byte) {
+		copy(sel[:], rapid.SliceOfN(rapid.Byte(), 4, 4).Draw(t, "selector"))
+		return
+	})
+
+	return func(t *rapid.T) {
+		for _, params := range paramset.All() {
+			addr := deploy(t, evm, mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
+
+			calldata := mldsatest.NotEqual(t, selGen, magic, "invalid selector")
+			got, _, err := evm.StaticCall(caller, addr, calldata[:], 1e6)
+			// TODO(arr4n) we might want to revert with Solidity-like `Error` data
+			// for precise targeting of unhappy paths.
+			mldsatest.RequireRevertEmpty(t, got, err, "%T.StaticCall(..., %#x, ...)", evm, calldata)
+		}
 	}
 }
 
