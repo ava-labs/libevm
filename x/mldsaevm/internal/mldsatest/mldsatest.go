@@ -24,6 +24,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/vm"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
@@ -35,8 +36,15 @@ import (
 // defined by FIPS 204.
 const maxContextLength = 255
 
-// GenParameters generates supported ML-DSA parameter sets.
-var GenParameters = rapid.SampledFrom(paramset.All())
+var (
+	// GenParameters generates supported ML-DSA parameter sets.
+	GenParameters = rapid.SampledFrom(paramset.All())
+	// GenHash generates arbitrary bytes representing a [common.Hash].
+	GenHash = rapid.Custom(func(t *rapid.T) (h common.Hash) {
+		copy(h[:], rapid.SliceOfN(rapid.Byte(), 32, 32).Draw(t, "hash bytes"))
+		return
+	})
+)
 
 // Signed is a valid signature with its key, context, and message.
 type Signed struct {
@@ -67,6 +75,20 @@ func DrawSigned(t *rapid.T, genMsg *rapid.Generator[[]byte]) Signed {
 	s.Sig, err = sk.SignDeterministic(s.Msg, &mldsa.Options{Context: s.Context})
 	require.NoErrorf(t, err, "%T.SignDeterministic(...)", sk)
 	return s
+}
+
+// DrawSignedHash draws from [GenHash] and returns [DrawSigned] for the hash as
+// the message.
+func DrawSignedHash(t *rapid.T) (common.Hash, Signed) {
+	hash := GenHash.Draw(t, "signed hash")
+	return hash, DrawSigned(t, rapid.Just(hash[:]))
+}
+
+// TaperWith modifies a randomly chosen byte in `src` by XORing it with a
+// non-zero byte, which [rapid] minimises to flipping the least-significant bit.
+func TamperWith(t *rapid.T, src []byte, label string) {
+	i := rapid.IntRange(0, len(src)-1).Draw(t, fmt.Sprintf("tampered %s byte", label))
+	src[i] ^= NotEqual(t, rapid.Byte(), 0, fmt.Sprintf("%s byte mask", label))
 }
 
 // NotEqual draws from gen, excluding not.
