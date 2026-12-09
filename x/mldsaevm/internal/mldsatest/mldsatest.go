@@ -18,7 +18,9 @@
 package mldsatest
 
 import (
+	"bytes"
 	"crypto/mldsa"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -89,4 +91,28 @@ func DrawAndCall(t *rapid.T, fns map[string]func(), label string) string {
 	name := rapid.SampledFrom(slices.Sorted(maps.Keys(fns))).Draw(t, label)
 	fns[name]()
 	return name
+}
+
+// A Result is the return data and error of an EVM call, contract creation, or
+// precompile.
+type Result struct {
+	Ret []byte
+	Err error
+}
+
+// RequireResult fails t unless ret and err equal want.Ret and want.Err.
+//
+// libevm returns revert data alongside
+// [github.com/ethereum/go-ethereum/core/vm.ErrExecutionReverted], and checks
+// for the error by equality, not [errors.Is], so the return data and the
+// precise error MUST always be asserted together. Errors are therefore compared
+// with ==, and return data with [bytes.Equal].
+func RequireResult(t require.TestingT, ret []byte, err error, want Result, msgAndArgs ...any) {
+	if h, ok := t.(interface{ Helper() }); ok {
+		h.Helper()
+	}
+	if bytes.Equal(ret, want.Ret) && err == want.Err {
+		return
+	}
+	require.Fail(t, fmt.Sprintf("got (%#x, %v); want (%#x, %v)", ret, err, want.Ret, want.Err), msgAndArgs...)
 }
