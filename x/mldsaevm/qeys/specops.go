@@ -162,13 +162,11 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 					PUSHSelector(isValidSignatureSig),
 				),
 				Fn( // 1 iff all true, so MUL keeps or zeroes magicValue
-					mut.Swappable(AND).
-						With(stackSuccess). // STATICCALL did not revert
-						Because("AND instead consumes the success flag directly and DUP copies the identical result, leaving an unused stack item"),
+					AND.Tolerate(mut.SwappedWithNext().Because("AND instead consumes the success flag directly and DUP copies the identical result, leaving an unused stack item")),
+					stackSuccess, // STATICCALL did not revert
 					Fn(
-						mut.Swappable(AND).
-							With(Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes))).
-							Because("AND instead combines the success flag with the MLOAD check, which DUP copies for the outer AND with an identical result, leaving an unused stack item"),
+						AND.Tolerate(mut.SwappedWithNext().Because("AND instead combines the success flag with the MLOAD check, which DUP copies for the outer AND with an identical result, leaving an unused stack item")),
+						Fn(EQ, RETURNDATASIZE, PUSH(precompileResultBytes)),
 						Fn(EQ, Fn(MLOAD, PUSH0), PUSH(1)), // valid signature per precompile result
 					),
 				),
