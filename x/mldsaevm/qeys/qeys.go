@@ -19,7 +19,6 @@ package qeys
 import (
 	"crypto/mldsa"
 	"fmt"
-	"slices"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -68,17 +67,4 @@ func CodeHash(pk *mldsa.PublicKey, context string, precompile common.Address) (c
 		return common.Hash{}, err
 	}
 	return crypto.Keccak256Hash(runtime), nil
-}
-
-// Signature returns the `signature` argument for `isValidSignature()`, which is
-// the signature itself, of length [mldsa.Parameters.SignatureSize]. The context
-// is fixed by the Qey so is not included.
-//
-// The message signed MUST be the `bytes32` hash argument, and the context MUST
-// be the one passed to [InitCode].
-func Signature(p mldsa.Parameters, sig []byte) ([]byte, error) {
-	if n := p.SignatureSize(); len(sig) != n {
-		return nil, fmt.Errorf("%s signature of length %d; MUST be %d", p, len(sig), n)
-	}
-	return slices.Clone(sig), nil
 }
