@@ -29,12 +29,16 @@ import (
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 )
 
-// runtimeCode returns the runtime code, which ends with v || pk.
-func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
+// runtimeCode returns the runtime code, which ends with v || pk || c ||
+// context, the prefix of the precompile input.
+func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address) (Code, error) {
 	params := pk.Parameters()
 	keyType, ok := paramset.Selector(params)
 	if !ok {
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
+	}
+	if n := len(context); n > maxContextLength {
+		return nil, fmt.Errorf("context of length %d exceeds FIPS 204 maximum of %d", n, maxContextLength)
 	}
 
 	//       calldata pos | contents      | bytes
@@ -49,7 +53,7 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 	// ABI encoding allows other bytes here but standard encoding doesn't
 	//
 	//    4+payloadOffset | payloadLen    | 32
-	// 4+payloadOffset+32 | sig||c||ctx   | payloadLen
+	// 4+payloadOffset+32 | sig           | payloadLen
 	const (
 		wordBits              = 256
 		wordBytes             = wordBits / 8
@@ -59,38 +63,30 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		hashBytes             = wordBytes
 		payloadOffsetPos      = hashPos + hashBytes
 		payloadLenBytes       = wordBytes
-		contextLenBytes       = 1
 		precompileResultBytes = wordBytes
 	)
 	bits := func(bytes int) int { return 8 * bytes }
 
 	const (
 		stackPayloadPos = Inverted(DUP1) + iota
-		stackPayloadLen
 		stackSuccess
 	)
-	pushPayloadPosAndLen := Code{
+	pushPayloadPos := Code{
 		stack.ExpectDepth(0),
 		Fn(ADD,
 			PUSH(selectorBytes+payloadLenBytes),      // 4 + 32
 			Fn(CALLDATALOAD, PUSH(payloadOffsetPos)), // payloadOffset
 		), // payloadPos
-		Fn(CALLDATALOAD,
-			Fn(SUB, stackPayloadPos, PUSH(payloadLenBytes)),
-		), // payloadLen
 	}
 
 	const (
 		isValidSignatureSig = "isValidSignature(bytes32,bytes)"
-		typedKeyPos         = Label("v || pk")
+		inputPrefixPos      = Label("v || pk || c || context")
 		sigCheckJumpDest    = JUMPDEST("isValidSignature")
 		lengthOK            = JUMPDEST("payload length OK")
 	)
-	typedKeyLen := 1 + params.PublicKeySize() // v || pk
-
-	// payloadLen = s + 1 + c, and len(v || pk) + 1 + c < s for all parameter
-	// sets, so both payloadLen and len(v || pk) + payloadLen are in [s, 2s).
-	const payloadModSigSize = "x mod s == x - s for x in [s, 2s)"
+	inputPrefixLen := 1 + params.PublicKeySize() + 1 + len(context) // v || pk || c || context
+	sigLen := params.SignatureSize()
 
 	// [mut.Fn] is identical to [specops.Fn] when no mutation tolerances are
 	// necessary, and will eventually replace it upstream anyway. Shadowing the
@@ -123,65 +119,42 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		),
 
 		JUMPDEST(sigCheckJumpDest), stack.SetDepth(0),
-		pushPayloadPosAndLen,
-		stack.ExpectDepth(2), // [payloadPos, payloadLen]
+		pushPayloadPos,
+		stack.ExpectDepth(1), // [payloadPos]
 
-		// The precompile treats all bytes after the context as the message so
+		// The precompile treats all bytes after the signature as the message so
 		// any trailing bytes would act as a prefix to the hash.
 		Fn(JUMPI,
 			PUSH(lengthOK),
 			Fn(EQ,
-				stackPayloadLen,
-				Fn(ADD, // len(sig || c || ctx)
-					PUSH(params.SignatureSize()+contextLenBytes), // len(sig || c)
-					Fn(BYTE, // c = len(ctx)
-						PUSH0,
-						Fn(CALLDATALOAD,
-							Fn(ADD, stackPayloadPos, PUSH(params.SignatureSize())),
-						),
-					),
-				),
+				Fn(CALLDATALOAD, Fn(SUB, stackPayloadPos, PUSH(payloadLenBytes))), // payloadLen
+				PUSH(sigLen),
 			),
 		),
-		stack.ExpectDepth(2), // [payloadPos, payloadLen]
+		stack.ExpectDepth(1), // [payloadPos]
 		// else
 		Fn(RETURN, // zero, i.e. not the magic value
 			mut.Tolerate(PUSH0, mut.ReplacedBy(mut.Any()).Because("memory is yet to be written so is all zero")),
 			PUSH(wordBytes),
 		),
 
-		JUMPDEST(lengthOK), stack.SetDepth(2), // [payloadPos, payloadLen]
+		JUMPDEST(lengthOK), stack.SetDepth(1), // [payloadPos]
 		// Precompile input: v || pk || c || context || sig || hash, written
 		// from the end so that an over-long write is overwritten by the next.
 		mut.ToleratePermute(
-			"the typed key (v || pk), c || context, the signature, and the hash are written to disjoint memory",
-			Fn(MSTORE,
-				Fn(ADD, PUSH(typedKeyLen), stackPayloadLen),
-				Fn(CALLDATALOAD, PUSH(hashPos)),
-			),
-			Fn(CALLDATACOPY, // sig
-				Fn(mut.Tolerate(SUB, mut.ReplacedBy(MOD).Because(payloadModSigSize)),
-					Fn(ADD, PUSH(typedKeyLen), stackPayloadLen),
-					PUSH(params.SignatureSize()),
-				),
-				stackPayloadPos,
-				PUSH(params.SignatureSize()),
-			),
-			Fn(CALLDATACOPY, // c || context
-				PUSH(typedKeyLen),
-				Fn(ADD, stackPayloadPos, PUSH(params.SignatureSize())),
-				Fn(mut.Tolerate(SUB, mut.ReplacedBy(MOD).Because(payloadModSigSize)), stackPayloadLen, PUSH(params.SignatureSize())),
-			),
-			Fn(CODECOPY, PUSH0, PUSH(typedKeyPos), PUSH(typedKeyLen)),
+			"the input prefix (v || pk || c || context), the signature, and the hash are written to disjoint memory",
+			Fn(MSTORE, PUSH(inputPrefixLen+sigLen), Fn(CALLDATALOAD, PUSH(hashPos))),
+			Fn(CALLDATACOPY, PUSH(inputPrefixLen), stackPayloadPos, PUSH(sigLen)),
+			Fn(CODECOPY, PUSH0, PUSH(inputPrefixPos), PUSH(inputPrefixLen)),
 		),
 		Fn(STATICCALL,
 			mut.Tolerate(GAS, mut.ReplacedBy(mut.Any()).Because("the precompile is yet to be priced so any amount of gas suffices")),
 			PUSH(precompile),
-			PUSH0, Fn(ADD, PUSH(typedKeyLen+hashBytes), stackPayloadLen), // (len(v || pk) + len(hash)) + len(sig || c || context)
+			PUSH0, PUSH(inputPrefixLen+sigLen+hashBytes),
 			PUSH0,
 			mut.Tolerate(PUSH(precompileResultBytes), mut.ReplacedBy(PUSH(precompileResultBytes+1)).Because("at most RETURNDATASIZE bytes are copied")),
 		), // success
-		stack.ExpectDepth(3), // [payloadPos, payloadLen, success]
+		stack.ExpectDepth(2), // [payloadPos, success]
 
 		// A missing precompile returns nothing, so this fails closed. Return
 		// data overwrites memory [0,32), which otherwise starts with v ≠ 0, so
@@ -209,9 +182,11 @@ func runtimeCode(pk *mldsa.PublicKey, precompile common.Address) (Code, error) {
 		),
 		Fn(RETURN, PUSH0, PUSH(wordBytes)),
 
-		Label(typedKeyPos),
+		Label(inputPrefixPos),
 		Raw{keyType},
 		Raw(pk.Bytes()),
+		Raw{byte(len(context))},
+		Raw(context),
 	}, nil
 }
 
