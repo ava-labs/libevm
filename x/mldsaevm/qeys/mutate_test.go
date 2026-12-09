@@ -64,9 +64,9 @@ func TestMutations(t *testing.T) {
 	results := muttest.Test(t, ref, func(t muttest.TB, m muttest.Mutant) {
 		// Ordered from cheapest to most expensive for faster killing.
 		deploy := deployMutant(m)
-		testQeyWrongSelector(t, deploy)
 		testQeyMissingPrecompile(t, deploy)
 		testQeyMisbehavingPrecompile(t, deploy)
+		rapid.Check(t, qeyWrongSelectorProp(t, deploy))
 		rapid.Check(t, qeyNonZeroValueProp(t, deploy))
 		rapid.Check(t, qeyProp(t, deploy))
 		rapid.Check(t, qeyTrailingBytesProp(t, deploy))
