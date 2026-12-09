@@ -3,7 +3,7 @@ module github.com/ava-labs/libevm/x
 go 1.27.0
 
 require (
-	github.com/arr4n/specops v1.0.0-alpha.0.20261209193331-c0847d150078
+	github.com/arr4n/specops v1.0.0-alpha.0.20261209201526-8c37116db5dd
 	github.com/ethereum/go-ethereum v1.14.8
 	github.com/holiman/uint256 v1.3.1
 	github.com/stretchr/testify v1.9.0
