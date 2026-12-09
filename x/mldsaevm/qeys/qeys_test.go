@@ -113,9 +113,9 @@ var (
 	caller   = vm.AccountRef(common.BytesToAddress([]byte("caller")))
 )
 
-func create(evm *vm.EVM, data []byte) (common.Address, error) {
-	_, addr, _, err := evm.Create(deployer, data, 30e6, uint256.NewInt(0))
-	return addr, err
+func create(evm *vm.EVM, data []byte) (ret []byte, _ common.Address, _ error) {
+	ret, addr, _, err := evm.Create(deployer, data, 30e6, uint256.NewInt(0))
+	return ret, addr, err
 }
 
 // A tb is the subset of [testing.TB] required by tests that are reused for
@@ -134,8 +134,13 @@ type deployFunc func(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, preco
 func deployInitCode(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, precompile common.Address) common.Address {
 	data, err := InitCode(pk, precompile)
 	require.NoErrorf(t, err, "InitCode(%s public key, ...)", pk.Parameters())
-	addr, err := create(evm, data)
-	require.NoError(t, err, "deploying InitCode() output")
+	rt, err := runtimeCode(pk, precompile)
+	require.NoErrorf(t, err, "runtimeCode(%s public key, ...)", pk.Parameters())
+	runtime, err := rt.Compile()
+	require.NoError(t, err, "runtimeCode(...).Compile()")
+
+	ret, addr, err := create(evm, data)
+	mldsatest.RequireResult(t, ret, err, mldsatest.Result{Ret: runtime}, "deploying InitCode() output")
 	return addr
 }
 
@@ -225,8 +230,7 @@ func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
 
 		ret, gas, err := isValidSignature(t, evm, addr, hash, sig)
-		require.NoError(t, err, "isValidSignature(<valid signature>)")
-		require.Equal(t, magicWord(), ret, "isValidSignature(<valid signature>)")
+		mldsatest.RequireResult(t, ret, err, mldsatest.Result{Ret: magicWord()}, "isValidSignature(<valid signature>)")
 		t.Logf("%s isValidSignature() gas: %d", s.Params(), gas)
 
 		zero := make([]byte, 32)
@@ -252,8 +256,7 @@ func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		}
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
 		ret, _, err = isValidSignature(t, evm, addr, hash, sig)
-		require.NoErrorf(t, err, "isValidSignature(<%s>)", unhappy)
-		require.Equalf(t, zero, ret, "isValidSignature(<%s>)", unhappy)
+		mldsatest.RequireResult(t, ret, err, mldsatest.Result{Ret: zero}, "isValidSignature(<%s>)", unhappy)
 	}
 }
 
@@ -287,13 +290,11 @@ func qeyTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T) 
 		v, _ := paramset.Selector(s.Params())
 		input := slices.Concat([]byte{v}, s.SK.PublicKey().Bytes(), sig, hash[:])
 		got, err := mldsaevm.Precompile{}.Run(input)
-		require.NoErrorf(t, err, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
-		require.NotEmptyf(t, got, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
+		mldsatest.RequireResult(t, got, err, mldsatest.Result{Ret: []byte{31: 1}}, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
 
 		addr := deploy(t, evm, s.SK.PublicKey(), precompileAddr)
 		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
-		require.NoError(t, err, "isValidSignature(<trailing bytes>)")
-		require.Equal(t, make([]byte, 32), ret, "isValidSignature(<trailing bytes>)")
+		mldsatest.RequireResult(t, ret, err, mldsatest.Result{Ret: make([]byte, 32)}, "isValidSignature(<trailing bytes>)")
 	}
 }
 
@@ -332,8 +333,8 @@ func qeyConstructorProp(t require.TestingT) func(*rapid.T) {
 			},
 		}
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
-		_, err = create(evm, slices.Concat(init, arg))
-		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "deploying %s init code with public key of %s", params, unhappy)
+		ret, _, err := create(evm, slices.Concat(init, arg))
+		mldsatest.RequireResult(t, ret, err, mldsatest.Result{Err: vm.ErrExecutionReverted}, "deploying %s init code with public key of %s", params, unhappy)
 	}
 }
 
@@ -348,9 +349,8 @@ func testQeyWrongSelector(t tb, deploy deployFunc) {
 
 		calldata := []byte{0xde, 0xad, 0xbe, 0xef}
 		ret, _, err := evm.StaticCall(caller, addr, calldata, 1e6)
-		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.StaticCall(..., %#x, ...)", evm, calldata)
 		// We might want to revert with Solidity-like `Error` data in the future.
-		require.Emptyf(t, ret, "%T.StaticCall(..., %#x, ...) revert data", evm, calldata)
+		mldsatest.RequireResult(t, ret, err, mldsatest.Result{Err: vm.ErrExecutionReverted}, "%T.StaticCall(..., %#x, ...)", evm, calldata)
 	}
 }
 
@@ -362,8 +362,8 @@ func TestQeyConstructorNonZeroValue(t *testing.T) {
 		data, err := InitCode(mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
 		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
 
-		_, _, _, err = evm.Create(deployer, data, 30e6, value)
-		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.Create(..., <InitCode() output>, ..., value = %v)", evm, value)
+		ret, _, _, err := evm.Create(deployer, data, 30e6, value)
+		mldsatest.RequireResult(t, ret, err, mldsatest.Result{Err: vm.ErrExecutionReverted}, "%T.Create(..., <InitCode() output>, ..., value = %v)", evm, value)
 	}
 }
 
@@ -393,17 +393,15 @@ func qeyNonZeroValueProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		calldata := slices.Concat(isValidSignatureABI.ID, args)
 
 		ret, _, err := evm.Call(caller, addr, calldata, 30e6, uint256.NewInt(0))
-		require.NoErrorf(t, err, "%T.Call(..., <valid signature>, ..., value = 0)", evm)
-		require.Equalf(t, magicWord(), ret, "%T.Call(..., <valid signature>, ..., value = 0)", evm)
+		mldsatest.RequireResult(t, ret, err, mldsatest.Result{Ret: magicWord()}, "%T.Call(..., <valid signature>, ..., value = 0)", evm)
 
 		genValue := rapid.Custom(func(t *rapid.T) uint256.Int {
 			return *new(uint256.Int).SetBytes(rapid.SliceOfN(rapid.Byte(), 32, 32).Draw(t, "bytes"))
 		})
 		value := mldsatest.NotEqual(t, genValue, uint256.Int{}, "value")
 		ret, _, err = evm.Call(caller, addr, calldata, 30e6, &value)
-		require.ErrorIsf(t, err, vm.ErrExecutionReverted, "%T.Call(..., <valid signature>, ..., value = %v)", evm, &value)
 		// We might want to revert with Solidity-like `Error` data in the future.
-		require.Emptyf(t, ret, "%T.Call(..., <valid signature>, ..., value = %v) revert data", evm, &value)
+		mldsatest.RequireResult(t, ret, err, mldsatest.Result{Err: vm.ErrExecutionReverted}, "%T.Call(..., <valid signature>, ..., value = %v)", evm, &value)
 	}
 }
 
@@ -426,8 +424,7 @@ func testQeyMissingPrecompile(t tb, deploy deployFunc) {
 		require.NoErrorf(t, err, "Signature(%s, ...)", params)
 
 		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
-		require.NoError(t, err, "isValidSignature() with missing precompile")
-		require.Equal(t, make([]byte, 32), ret, "isValidSignature() with missing precompile")
+		mldsatest.RequireResult(t, ret, err, mldsatest.Result{Ret: make([]byte, 32)}, "isValidSignature() with missing precompile")
 	}
 }
 
@@ -446,14 +443,12 @@ func testQeyMisbehavingPrecompile(t tb, deploy deployFunc) {
 
 		addr := deploy(t, evm, sk.PublicKey(), wellBehavedStub)
 		ret, _, err := isValidSignature(t, evm, addr, hash, sig)
-		require.NoError(t, err, "isValidSignature() with well-behaved stub precompile")
-		require.Equal(t, magicWord(), ret, "isValidSignature() with well-behaved stub precompile")
+		mldsatest.RequireResult(t, ret, err, mldsatest.Result{Ret: magicWord()}, "isValidSignature() with well-behaved stub precompile")
 
 		for _, p := range misbehavingPrecompiles {
 			addr := deploy(t, evm, sk.PublicKey(), p.addr)
 			ret, _, err := isValidSignature(t, evm, addr, hash, sig)
-			require.NoErrorf(t, err, "isValidSignature() with stub precompile that %s", p.name)
-			require.Equalf(t, make([]byte, 32), ret, "isValidSignature() with stub precompile that %s", p.name)
+			mldsatest.RequireResult(t, ret, err, mldsatest.Result{Ret: make([]byte, 32)}, "isValidSignature() with stub precompile that %s", p.name)
 		}
 	}
 }
