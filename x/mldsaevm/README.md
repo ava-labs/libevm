@@ -31,9 +31,9 @@ Input is a plain concatenation of fixed- and length-prefixed fields; there is no
 |---|---|---|
 | `v` | 1 | `44`, `65`, or `87` to select ML-DSA-44, -65, or -87 |
 | `pk` | `p` | Public key: 1312, 1952, or 2592 |
-| `sig` | `s` | Signature: 2420, 3309, or 4627 |
 | `c` | 1 | Length of the context string; FIPS 204 limits it to 255 |
 | `context` | `c` | Context string |
+| `sig` | `s` | Signature: 2420, 3309, or 4627 |
 | `msg` | remainder | The signed message |
 
 Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty. Malformed input is treated as an invalid signature and the precompile never reverts. Empty output on failure means that calling an address without the precompile fails closed.

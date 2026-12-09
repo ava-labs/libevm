@@ -47,13 +47,13 @@ func precompileProp(testing.TB) func(*rapid.T) {
 		got, err := Precompile{}.Run(input)
 		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<valid input>)", Precompile{})
 
-		offsets := struct{ pub, sig, c, context, msg int }{
+		offsets := struct{ pub, c, context, sig, msg int }{
 			pub: 1,
-			sig: 1 + s.Params().PublicKeySize(),
-			c:   1 + s.Params().PublicKeySize() + s.Params().SignatureSize(),
+			c:   1 + s.Params().PublicKeySize(),
 		}
 		offsets.context = offsets.c + 1
-		offsets.msg = offsets.context + len(s.Context)
+		offsets.sig = offsets.context + len(s.Context)
+		offsets.msg = offsets.sig + s.Params().SignatureSize()
 
 		bad := slices.Clone(input)
 		corruptions := map[string]func(){
@@ -68,7 +68,7 @@ func precompileProp(testing.TB) func(*rapid.T) {
 				bad[0] = mldsatest.NotEqual(t, rapid.Byte(), input[0], "invalid selector")
 			},
 			"tampered signature": func() {
-				mldsatest.TamperWith(t, bad[offsets.sig:offsets.c], "signature")
+				mldsatest.TamperWith(t, bad[offsets.sig:offsets.msg], "signature")
 			},
 			"truncated": func() {
 				// Truncate within the header; any longer prefix leaves
@@ -87,7 +87,7 @@ func precompileProp(testing.TB) func(*rapid.T) {
 		}
 		if len(s.Context) > 0 {
 			corruptions["tampered context"] = func() {
-				mldsatest.TamperWith(t, bad[offsets.context:offsets.msg], "context")
+				mldsatest.TamperWith(t, bad[offsets.context:offsets.sig], "context")
 			}
 		}
 		if len(s.Msg) > 0 {
