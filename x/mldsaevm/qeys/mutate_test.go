@@ -27,8 +27,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
+	"github.com/arr4n/specops/mut/muttest"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/muttest"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 )
 
