@@ -37,8 +37,8 @@ var _ rapid.TB = muttest.TB(nil)
 // deployMutant returns a deployFunc that deploys the runtime code, as mutated
 // by m, without running the constructor.
 func deployMutant(m muttest.Mutant) deployFunc {
-	return func(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, precompile common.Address) common.Address {
-		rt, err := runtimeCode(pk, precompile)
+	return func(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, context string, precompile common.Address) common.Address {
+		rt, err := runtimeCode(pk, context, precompile)
 		require.NoErrorf(t, err, "runtimeCode(%s public key, ...)", pk.Parameters())
 		mutant, err := m.Apply(rt)
 		require.NoErrorf(t, err, "%v.Apply(<runtime code>)", m)
@@ -58,7 +58,7 @@ func TestMutations(t *testing.T) {
 	setFlag(t, "rapid.shrinktime", "1ns")
 
 	sk := mldsatest.MustKey(t, paramset.All()[0])
-	ref, err := runtimeCode(sk.PublicKey(), precompileAddr)
+	ref, err := runtimeCode(sk.PublicKey(), "", precompileAddr)
 	require.NoError(t, err, "runtimeCode(...)")
 
 	results := muttest.Test(t, ref, func(t muttest.TB, m muttest.Mutant) {

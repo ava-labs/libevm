@@ -127,13 +127,13 @@ type tb interface {
 // A deployFunc deploys a Qey's runtime code, returning its address. Tests of
 // runtime behaviour accept a deployFunc so they can be reused for mutation
 // testing.
-type deployFunc func(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, precompile common.Address) common.Address
+type deployFunc func(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, context string, precompile common.Address) common.Address
 
 var _ deployFunc = deployInitCode
 
 // deployInitCode deploys the output of [InitCode].
-func deployInitCode(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, precompile common.Address) common.Address {
-	data, err := InitCode(pk, precompile)
+func deployInitCode(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, context string, precompile common.Address) common.Address {
+	data, err := InitCode(pk, context, precompile)
 	require.NoErrorf(t, err, "InitCode(%s public key, ...)", pk.Parameters())
 
 	_, addr, err := create(evm, data)
@@ -187,16 +187,16 @@ func qeyDeployedCodeProp(t require.TestingT) func(*rapid.T) {
 		defer evm.StateDB.RevertToSnapshot(snap)
 
 		s := mldsatest.DrawSigned(t, rapid.Just([]byte{}))
-		addr := deployInitCode(t, evm, s.SK.PublicKey(), precompileAddr)
+		addr := deployInitCode(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 
-		wantHash, err := CodeHash(s.SK.PublicKey(), precompileAddr)
+		wantHash, err := CodeHash(s.SK.PublicKey(), s.Context, precompileAddr)
 		require.NoErrorf(t, err, "CodeHash(%s public key, ...)", s.Params())
 		require.Equal(t, wantHash, evm.StateDB.GetCodeHash(addr), "CodeHash() vs hash of deployed code")
 
 		got := evm.StateDB.GetCode(addr)
 		v, _ := paramset.Selector(s.Params())
-		if wantSuffix := slices.Concat([]byte{v}, s.SK.PublicKey().Bytes()); !bytes.HasSuffix(got, wantSuffix) {
-			t.Fatalf("Deployed code has incorrect suffix\ngot: %#x\nwant suffix (selector || public key):%#x", got, wantSuffix)
+		if wantSuffix := slices.Concat([]byte{v}, s.SK.PublicKey().Bytes(), []byte{byte(len(s.Context))}, []byte(s.Context)); !bytes.HasSuffix(got, wantSuffix) {
+			t.Fatalf("Deployed code has incorrect suffix\ngot: %#x\nwant suffix (selector || public key || context length || context):%#x", got, wantSuffix)
 		}
 	}
 }
@@ -217,12 +217,12 @@ func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		defer evm.StateDB.RevertToSnapshot(snap)
 
 		hash, s := mldsatest.DrawSignedHash(t)
-		addr := deploy(t, evm, s.SK.PublicKey(), precompileAddr)
+		addr := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 
-		sigAndCtx, err := Signature(s.Params(), s.Sig, s.Context)
+		sig, err := Signature(s.Params(), s.Sig)
 		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
 
-		got, gas, err := isValidSignature(t, evm, addr, hash, sigAndCtx)
+		got, gas, err := isValidSignature(t, evm, addr, hash, sig)
 		mldsatest.RequireQeyAcceptSig(t, got, err, "isValidSignature(<valid signature>)")
 		t.Logf("%s isValidSignature() gas: %d", s.Params(), gas)
 
@@ -231,20 +231,21 @@ func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 				hash = mldsatest.NotEqual(t, mldsatest.GenHash, hash, "wrong hash")
 			},
 			"tampered signature": func() {
-				mldsatest.TamperWith(t, sigAndCtx, "signature")
+				mldsatest.TamperWith(t, sig, "signature")
 			},
-			"wrong context length": func() {
-				sigAndCtx[len(s.Sig)] = mldsatest.NotEqual(t, rapid.Byte(), byte(len(s.Context)), "wrong context length")
+			"Qey with other context": func() {
+				other := mldsatest.NotEqual(t, mldsatest.GenContext, s.Context, "other context")
+				addr = deploy(t, evm, s.SK.PublicKey(), other, precompileAddr)
 			},
 			"trailing bytes": func() {
-				sigAndCtx = append(sigAndCtx, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "trailing bytes")...)
+				sig = append(sig, rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "trailing bytes")...)
 			},
 			"truncated": func() {
-				sigAndCtx = sigAndCtx[:rapid.IntRange(0, len(sigAndCtx)-1).Draw(t, "truncate")]
+				sig = sig[:rapid.IntRange(0, len(sig)-1).Draw(t, "truncate")]
 			},
 		}
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
-		got, _, err = isValidSignature(t, evm, addr, hash, sigAndCtx)
+		got, _, err = isValidSignature(t, evm, addr, hash, sig)
 		mldsatest.RequireQeyRejectSig(t, got, err, "isValidSignature(<%s>)", unhappy)
 	}
 }
@@ -275,7 +276,7 @@ func qeyTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T) 
 		// attacker has arranged to end with the hash of a transaction they want
 		// approved.
 		s := mldsatest.DrawSigned(t, rapid.SliceOfN(rapid.Byte(), 33, -1))
-		sig, err := Signature(s.Params(), s.Sig, s.Context)
+		sig, err := Signature(s.Params(), s.Sig)
 		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
 
 		prefix, suffix := split(s.Msg, len(s.Msg)-32)
@@ -283,15 +284,18 @@ func qeyTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T) 
 
 		smuggler := slices.Concat(sig, prefix)
 		// A Qey without a length check would pass this to the precompile.
-		input, err := mldsaevm.Input(s.SK.PublicKey(), s.Sig, s.Context, slices.Concat(prefix, hijackedHash[:]))
-		require.NoErrorf(t, err, "mldsaevm.Input(%s public key, ...)", s.Params())
+		v, _ := paramset.Selector(s.Params())
+		input := slices.Concat(
+			[]byte{v}, s.SK.PublicKey().Bytes(), []byte{byte(len(s.Context))}, []byte(s.Context),
+			smuggler, hijackedHash[:],
+		)
 
-		// The precompile accepts because (prefix || hijackedHash) == msg.
+		// The precompile accepts because (smuggler || hijackedHash) == (sig || msg).
 		got, err := mldsaevm.Precompile{}.Run(input)
 		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
 		// But the Qey rejects because the signature-length check fails before
 		// the precompile is even called.
-		addr := deploy(t, evm, s.SK.PublicKey(), precompileAddr)
+		addr := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 		got, _, err = isValidSignature(t, evm, addr, hijackedHash, smuggler)
 		mldsatest.RequireQeyRejectSig(t, got, err, "isValidSignature(<trailing bytes>)")
 	}
@@ -314,11 +318,11 @@ func qeyConstructorProp(t require.TestingT) func(*rapid.T) {
 
 		s := mldsatest.DrawSigned(t, rapid.Just([]byte{}))
 		params := s.Params()
-		data, err := InitCode(s.SK.PublicKey(), precompileAddr)
+		data, err := InitCode(s.SK.PublicKey(), s.Context, precompileAddr)
 		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
 
-		n := s.SK.PublicKey().Parameters().PublicKeySize()
-		init, arg := split(data, len(data)-n)
+		ctx := slices.Concat([]byte{byte(len(s.Context))}, []byte(s.Context)) // c || context
+		init, arg := split(data, len(data)-params.PublicKeySize()-len(ctx))   // arg = pk || c || context
 
 		corruptions := map[string]func(){
 			"truncated": func() {
@@ -329,7 +333,7 @@ func qeyConstructorProp(t require.TestingT) func(*rapid.T) {
 			},
 			"other parameters' length": func() {
 				other := mldsatest.NotEqual(t, mldsatest.GenParameters, params, "other parameters")
-				arg = make([]byte, other.PublicKeySize())
+				arg = slices.Concat(make([]byte, other.PublicKeySize()), ctx)
 			},
 		}
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
@@ -359,7 +363,7 @@ func qeyWrongSelectorProp(t tb, deploy deployFunc) func(*rapid.T) {
 
 	return func(t *rapid.T) {
 		for _, params := range paramset.All() {
-			addr := deploy(t, evm, mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
+			addr := deploy(t, evm, mldsatest.MustKey(t, params).PublicKey(), "", precompileAddr)
 
 			calldata := mldsatest.NotEqual(t, selGen, magic, "invalid selector")
 			got, _, err := evm.StaticCall(caller, addr, calldata[:], 1e6)
@@ -375,7 +379,7 @@ func TestQeyConstructorNonZeroValue(t *testing.T) {
 	value := uint256.NewInt(1)
 
 	for _, params := range paramset.All() {
-		data, err := InitCode(mldsatest.MustKey(t, params).PublicKey(), precompileAddr)
+		data, err := InitCode(mldsatest.MustKey(t, params).PublicKey(), "", precompileAddr)
 		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
 
 		got, _, _, err := evm.Create(deployer, data, 30e6, value)
@@ -399,9 +403,9 @@ func qeyNonZeroValueProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		defer evm.StateDB.RevertToSnapshot(snap)
 
 		hash, s := mldsatest.DrawSignedHash(t)
-		addr := deploy(t, evm, s.SK.PublicKey(), precompileAddr)
+		addr := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 
-		sig, err := Signature(s.Params(), s.Sig, s.Context)
+		sig, err := Signature(s.Params(), s.Sig)
 		require.NoErrorf(t, err, "Signature(%s, ...)", s.Params())
 		args, err := isValidSignatureABI.Inputs.Pack(hash, sig)
 		require.NoErrorf(t, err, "%T.Inputs.Pack(hash, signature)", isValidSignatureABI)
@@ -429,12 +433,12 @@ func testQeyMissingPrecompile(t tb, deploy deployFunc) {
 
 	for _, params := range paramset.All() {
 		sk := mldsatest.MustKey(t, params)
-		addr := deploy(t, evm, sk.PublicKey(), missing)
+		addr := deploy(t, evm, sk.PublicKey(), "", missing)
 
 		var hash common.Hash
 		raw, err := sk.Sign(nil, hash[:], nil)
 		require.NoErrorf(t, err, "%T.Sign(...)", sk)
-		sig, err := Signature(params, raw, "")
+		sig, err := Signature(params, raw)
 		require.NoErrorf(t, err, "Signature(%s, ...)", params)
 
 		got, _, err := isValidSignature(t, evm, addr, hash, sig)
@@ -455,16 +459,16 @@ func testQeyMisbehavingPrecompile(t tb, deploy deployFunc) {
 			hash common.Hash
 			sig  = make([]byte, params.SignatureSize())
 		)
-		sigAndCtx, err := Signature(params, sig, "")
+		sig, err := Signature(params, sig)
 		require.NoErrorf(t, err, "Signature(%s, ...)", params)
 
-		addr := deploy(t, evm, sk.PublicKey(), allSigsValidStub)
-		got, _, err := isValidSignature(t, evm, addr, hash, sigAndCtx)
+		addr := deploy(t, evm, sk.PublicKey(), "", allSigsValidStub)
+		got, _, err := isValidSignature(t, evm, addr, hash, sig)
 		mldsatest.RequireQeyAcceptSig(t, got, err, "isValidSignature() with well-behaved stub precompile")
 
 		for _, p := range misbehavingPrecompiles {
-			addr := deploy(t, evm, sk.PublicKey(), p.addr)
-			got, _, err := isValidSignature(t, evm, addr, hash, sigAndCtx)
+			addr := deploy(t, evm, sk.PublicKey(), "", p.addr)
+			got, _, err := isValidSignature(t, evm, addr, hash, sig)
 			mldsatest.RequireQeyRejectSig(t, got, err, "isValidSignature() with stub precompile that %s", p.name)
 		}
 	}

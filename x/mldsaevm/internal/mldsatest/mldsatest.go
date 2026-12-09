@@ -59,6 +59,9 @@ func (s Signed) Params() mldsa.Parameters {
 	return s.SK.PublicKey().Parameters()
 }
 
+// GenContext generates ML-DSA context strings.
+var GenContext = rapid.StringN(0, maxContextLength, maxContextLength)
+
 // DrawSigned draws a key and signs a message drawn from genMsg.
 func DrawSigned(t *rapid.T, genMsg *rapid.Generator[[]byte]) Signed {
 	params := GenParameters.Draw(t, "parameters")
@@ -69,7 +72,7 @@ func DrawSigned(t *rapid.T, genMsg *rapid.Generator[[]byte]) Signed {
 
 	s := Signed{
 		SK:      sk,
-		Context: rapid.StringN(0, maxContextLength, maxContextLength).Draw(t, "context"),
+		Context: GenContext.Draw(t, "context"),
 		Msg:     genMsg.Draw(t, "message"),
 	}
 	s.Sig, err = sk.SignDeterministic(s.Msg, &mldsa.Options{Context: s.Context})

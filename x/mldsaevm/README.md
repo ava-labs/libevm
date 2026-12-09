@@ -7,7 +7,7 @@ The package has two parts:
 1. [`Precompile`](./precompile.go): a stateless precompile that verifies an ML-DSA signature; and
 2. [`qeys`](./qeys): the Qey Verifier (Qey), an [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) contract that verifies signatures by a single ML-DSA public key.
 
-Each Qey holds exactly one public key in its own code. Anything that accepts ERC-1271 signatures, such as a Safe, can then use the Qey's address as a post-quantum signer: `isValidSignature(hash, signature)` verifies `signature` against the embedded public key using the precompile.
+Each Qey holds exactly one public key, and one context string, in its own code. Anything that accepts ERC-1271 signatures, such as a Safe, can then use the Qey's address as a post-quantum signer: `isValidSignature(hash, signature)` verifies `signature` against the embedded public key and context using the precompile.
 
 ## Benefits
 
@@ -21,7 +21,11 @@ The deployed code is immutable, so the public key is fixed for the lifetime of t
 
 This matters to anything that identifies a signer by its address. For example, [a Safe checks a contract signature](https://docs.safe.global/advanced/smart-account-signatures#contract-signature-eip-1271) by calling `isValidSignature()` on the owner address specified in the signature. If a Qey instead accepted the public key as part of the signature, then *any* public key could be supplied and the Safe would additionally need, say, a [Guard](https://docs.safe.global/advanced/smart-account-guards) to check that the public key belongs to an authorised owner. With the public key in the Qey's code, adding the Qey's address as an owner authorises exactly one public key. Qeys are therefore both easy to use, because they compose with anything that accepts standard ERC-1271 signatures, and hard to misuse, because there is no additional configuration to get wrong.
 
-A `CREATE2` commitment has a further benefit: anyone can validate a deployment off-chain, with only the public key and the address. Given constant data, such as the deployer, the salt, the precompile address, and the version of `qeys.InitCode()`, recomputing the address confirms that it commits to the public key, without access to chain state. This is useful for security audits.
+A `CREATE2` commitment has a further benefit: anyone can validate a deployment off-chain, with only the public key, the context, and the address. Given constant data, such as the deployer, the salt, the precompile address, and the version of `qeys.InitCode()`, recomputing the address confirms that it commits to the public key and context, without access to chain state. This is useful for security audits.
+
+### Fixed context
+
+The ML-DSA context string is stored in the Qey's code alongside the public key, so it is covered by the same commitment. A signature by the same key for another purpose, under a different context, is therefore rejected even if the signed message is 32 bytes. If the context were instead part of the signature, any such signature could be repackaged for a Qey. Any context of at most 255 bytes is accepted, including an empty one, but a non-empty context that is unique to Qeys is RECOMMENDED.
 
 ## Precompile
 
@@ -45,7 +49,7 @@ Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty
 
 A Qey is written in [SpecOps](https://github.com/arr4n/specops), compiled by `qeys.InitCode()`, and tested against a production EVM implementation.
 
-`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly `sig || c || context`, as built by `qeys.Signature()`; any other length is rejected. All other calls revert, as do any call or deployment with non-zero value.
+`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly the ML-DSA signature, as returned by `qeys.Signature()`, made with the Qey's context; any other length is rejected. All other calls revert, as do any call or deployment with non-zero value.
 
 > [!NOTE]
 > Safe v1.5.0 calls `isValidSignature(bytes32,bytes)`, which a Qey implements. Safe v1.3.0 and v1.4.1 instead call the legacy `isValidSignature(bytes,bytes)`, which is not (yet) supported.
@@ -61,14 +65,15 @@ import (
 )
 
 // Deployment
-initCode, err := qeys.InitCode(sk.PublicKey(), precompileAddress)
+initCode, err := qeys.InitCode(sk.PublicKey(), context, precompileAddress)
 tx := types.NewTx(&types.DynamicFeeTx{
 	To:   nil, // contract deployment
 	Data: initCode,
 	// ...
 })
 
-// Signing; the message MUST be the hash passed to isValidSignature()
+// Signing; the message MUST be the hash passed to isValidSignature() and the
+// context MUST be the one passed to InitCode()
 sig, err := sk.Sign(nil, hash[:], &mldsa.Options{Context: context})
-signature, err := qeys.Signature(sk.PublicKey().Parameters(), sig, context)
+signature, err := qeys.Signature(sk.PublicKey().Parameters(), sig)
 ```
