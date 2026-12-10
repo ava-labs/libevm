@@ -49,7 +49,7 @@ Input is a plain concatenation of fixed- and length-prefixed fields; there is no
 Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty. Malformed input is treated as an invalid signature and the precompile never reverts. Empty output on failure means that calling an address without the precompile fails closed.
 
 > [!NOTE]
-> Gas pricing and the precompile address are yet to be determined.
+> Gas pricing is preliminary and the precompile address is yet to be determined.
 
 ## Qeys
 

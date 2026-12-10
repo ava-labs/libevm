@@ -49,10 +49,51 @@ const maxContextLength = 255
 // See [Input] for building input.
 type Precompile struct{}
 
-// RequiredGas returns the gas cost of calling the precompile with the input.
+// Gas costs are from a single, preliminary benchmark relative to ecrecover and
+// the bn256 pairing. They MUST be verified with further benchmarks before use.
+const (
+	gasPerMessageWord = 6
+	gasMLDSA44        = 6_000
+	gasMLDSA65        = 8_000
+	gasMLDSA87        = 13_000
+)
+
+// RequiredGas returns the gas cost of calling the precompile with the input: a
+// base cost for the parameter set plus a cost per 32-byte word of the message.
+// Input without a valid parameter-set selector is charged the lowest base cost.
 func (Precompile) RequiredGas(input []byte) uint64 {
-	// TODO(arr4n): determine gas pricing.
-	return 0
+	const invalidGas = gasMLDSA44
+
+	if len(input) == 0 {
+		return invalidGas
+	}
+	params, ok := paramset.FromSelector(input[0])
+	if !ok {
+		return invalidGas
+	}
+
+	var base uint64
+	switch params {
+	case mldsa.MLDSA44():
+		base = gasMLDSA44
+	case mldsa.MLDSA65():
+		base = gasMLDSA65
+	case mldsa.MLDSA87():
+		base = gasMLDSA87
+	default:
+		return invalidGas
+	}
+
+	p, s := params.PublicKeySize(), params.SignatureSize()
+	if len(input) <= 1+p {
+		return invalidGas
+	}
+	c := int(input[1+p])
+	n := len(input) - (1 + p + 1 + c + s)
+	if n < 0 {
+		return invalidGas
+	}
+	return base + gasPerMessageWord*uint64((n+31)/32)
 }
 
 // Run verifies the signature encoded in the input; see [Precompile].

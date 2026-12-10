@@ -47,6 +47,14 @@ func precompileProp(testing.TB) func(*rapid.T) {
 		got, err := Precompile{}.Run(input)
 		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<valid input>)", Precompile{})
 
+		baseGas := map[string]uint64{
+			"ML-DSA-44": 6_000,
+			"ML-DSA-65": 8_000,
+			"ML-DSA-87": 13_000,
+		}[s.Params().String()]
+		msgWords := uint64((len(s.Msg) + 31) / 32)
+		require.Equalf(t, baseGas+6*msgWords, Precompile{}.RequiredGas(input), "%T.RequiredGas(<valid input with %d-byte message>)", Precompile{}, len(s.Msg))
+
 		offsets := struct{ pub, c, context, sig, msg int }{
 			pub: 1,
 			c:   1 + s.Params().PublicKeySize(),
@@ -99,5 +107,12 @@ func precompileProp(testing.TB) func(*rapid.T) {
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
 		got, err = Precompile{}.Run(bad)
 		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(<%s>)", Precompile{}, unhappy)
+		_ = Precompile{}.RequiredGas(bad) // MUST NOT panic
+	}
+}
+
+func TestRequiredGasWithoutParameters(t *testing.T) {
+	for _, input := range [][]byte{nil, {0}, {45}} {
+		require.Equalf(t, uint64(6_000), Precompile{}.RequiredGas(input), "%T.RequiredGas(%#x)", Precompile{}, input)
 	}
 }

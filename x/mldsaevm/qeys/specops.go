@@ -137,7 +137,7 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 			Fn(CODECOPY, PUSH0, PUSH(inputPrefixPos), PUSH(inputPrefixLen)),
 		),
 		Fn(STATICCALL,
-			GAS.Tolerate(mut.ReplacedBy(mut.Any()).Because("the precompile is yet to be priced so any amount of gas suffices")),
+			GAS,
 			PUSH(precompile),
 			PUSH0, PUSH(inputPrefixLen+sigLen+hashBytes),
 			PUSH0,
