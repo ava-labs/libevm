@@ -1,0 +1,171 @@
+diff --git a/EvmYul/EVM/PrecompiledContracts.lean b/EvmYul/EVM/PrecompiledContracts.lean
+index 414bdf9..02bc0ac 100644
+--- a/EvmYul/EVM/PrecompiledContracts.lean
++++ b/EvmYul/EVM/PrecompiledContracts.lean
+@@ -20,6 +20,34 @@ import EvmYul.FFI.ffi
+ 
+ open EvmYul
+ 
++/-!
++QEY-PROOF FORK: the ML-DSA precompile. Verification and gas pricing are
++`opaque` so nothing can be proven about them other than what follows from
++`Ξ_MLDSA`: the output is the word 1 or empty, and the call never fails with
++sufficient gas.
++-/
++
++/-- Whether the precompile input encodes a valid ML-DSA signature. -/
++opaque mldsaVerify : ByteArray → Bool
++
++/-- The gas charged by the precompile for its input. -/
++opaque mldsaGas : ByteArray → ℕ
++
++def Ξ_MLDSA
++  (σ : (AccountMap .EVM))
++  (g : UInt256)
++  (A : Substate)
++  (I : ExecutionEnv .EVM)
++    :
++  (Bool × AccountMap .EVM × UInt256 × Substate × ByteArray)
++:=
++  let gᵣ : ℕ := mldsaGas I.calldata
++  if g.toNat < gᵣ then
++    (false, ∅, ⟨0⟩, A, .empty)
++  else
++    let o := if mldsaVerify I.calldata then (UInt256.ofNat 1).toByteArray else .empty
++    (true, σ, g - .ofNat gᵣ, A, o)
++
+ def Ξ_ECREC
+   (σ : (AccountMap .EVM))
+   (g : UInt256)
+diff --git a/EvmYul/EVM/Semantics.lean b/EvmYul/EVM/Semantics.lean
+index 14dcf58..38fc7a8 100644
+--- a/EvmYul/EVM/Semantics.lean
++++ b/EvmYul/EVM/Semantics.lean
+@@ -136,6 +136,33 @@ def swap (n : ℕ) : Transformer :=
+ local instance : MonadLift Option (Except EVM.ExecutionException) :=
+   ⟨Option.option (.error .StackUnderflow) .ok⟩
+ 
++
++/--
++QEY-PROOF FORK: precompile dispatch, moved out of `Θ` so that `Θ`'s equation
++lemmas can be generated. Unlike the other precompiles, the ML-DSA precompile
++passes `createdAccounts` through rather than resetting it.
++-/
++def runPrecompiled
++  (createdAccounts : Batteries.RBSet AccountAddress compare)
++  (σ₁ : AccountMap .EVM) (g : UInt256) (A : Substate) (I : ExecutionEnv .EVM) (p : AccountAddress)
++    :
++  Except EVM.ExecutionException
++    (Batteries.RBSet AccountAddress compare × Bool × AccountMap .EVM × UInt256 × Substate × ByteArray)
++:=
++  if p = mldsaPrecompile then .ok <| (createdAccounts, Ξ_MLDSA σ₁ g A I) else
++  match p with
++    | 1  => .ok <| (∅, Ξ_ECREC σ₁ g A I)
++    | 2  => .ok <| (∅, Ξ_SHA256 σ₁ g A I)
++    | 3  => .ok <| (∅, Ξ_RIP160 σ₁ g A I)
++    | 4  => .ok <| (∅, Ξ_ID σ₁ g A I)
++    | 5  => .ok <| (∅, Ξ_EXPMOD σ₁ g A I)
++    | 6  => .ok <| (∅, Ξ_BN_ADD σ₁ g A I)
++    | 7  => .ok <| (∅, Ξ_BN_MUL σ₁ g A I)
++    | 8  => .ok <| (∅, Ξ_SNARKV σ₁ g A I)
++    | 9  => .ok <| (∅, Ξ_BLAKE2_F σ₁ g A I)
++    | 10 => .ok <| (∅, Ξ_PointEval σ₁ g A I)
++    | _ => default
++
+ mutual
+ 
+ def call (fuel : Nat)
+@@ -782,19 +809,7 @@ def Θ (fuel : Nat)
+   -- Note that the `c` used here is the actual code, not the address. TODO - Handle precompiled contracts.
+   let (createdAccounts, z, σ'', g', A'', out) ←
+     match c with
+-      | ToExecute.Precompiled p =>
+-        match p with
+-          | 1  => .ok <| (∅, Ξ_ECREC σ₁ g A I)
+-          | 2  => .ok <| (∅, Ξ_SHA256 σ₁ g A I)
+-          | 3  => .ok <| (∅, Ξ_RIP160 σ₁ g A I)
+-          | 4  => .ok <| (∅, Ξ_ID σ₁ g A I)
+-          | 5  => .ok <| (∅, Ξ_EXPMOD σ₁ g A I)
+-          | 6  => .ok <| (∅, Ξ_BN_ADD σ₁ g A I)
+-          | 7  => .ok <| (∅, Ξ_BN_MUL σ₁ g A I)
+-          | 8  => .ok <| (∅, Ξ_SNARKV σ₁ g A I)
+-          | 9  => .ok <| (∅, Ξ_BLAKE2_F σ₁ g A I)
+-          | 10 => .ok <| (∅, Ξ_PointEval σ₁ g A I)
+-          | _ => default
++      | ToExecute.Precompiled p => runPrecompiled createdAccounts σ₁ g A I p
+       | ToExecute.Code _ =>
+         match Ξ fuel createdAccounts genesisBlockHeader blocks σ₁ σ₀ g A I with
+           | .error e =>
+diff --git a/EvmYul/FFI/ffi.lean b/EvmYul/FFI/ffi.lean
+index a7178da..a17deec 100644
+--- a/EvmYul/FFI/ffi.lean
++++ b/EvmYul/FFI/ffi.lean
+@@ -14,8 +14,10 @@ def BLAKE2 (d : ByteArray) : Except String ByteArray := do
+   if d[212]! ∉ [0, 1].map Nat.toUInt8 then throw "error"
+   return BLAKE2Compress d
+ 
++-- QEY-PROOF FORK: a definition, not `opaque`, so that proofs can reason about
++-- zero padding. Compiled code still uses `memset_zero`.
+ @[extern "memset_zero"]
+-opaque ByteArray.zeroes (n : USize) : ByteArray
++def ByteArray.zeroes (n : USize) : ByteArray := ⟨Array.replicate n.toNat 0⟩
+ 
+ @[extern "keccak256"]
+ opaque keccak256 (input : @& ByteArray) (len : USize) : ByteArray
+diff --git a/EvmYul/State/Account.lean b/EvmYul/State/Account.lean
+index f0cee58..ff2e789 100644
+--- a/EvmYul/State/Account.lean
++++ b/EvmYul/State/Account.lean
+@@ -8,12 +8,18 @@ import EvmYul.Yul.Ast
+ 
+ namespace EvmYul
+ 
++/--
++  QEY-PROOF FORK: address of the ML-DSA precompile. This is the placeholder used
++  by libevm's tests, as the final address is yet to be determined.
++-/
++def mldsaPrecompile : AccountAddress := Fin.ofNat _ 0x4d4c2d44534120707265636f6d70696c65
++
+ /--
+   Precompiled contract addresses.
+   (142) `π ≡ {1, 2, 3, 4, 5, 6, 7, 8, 9, 10}`
+ -/
+ def π : Batteries.RBSet AccountAddress compare :=
+-  Batteries.RBSet.ofList ((List.range 11).tail.map (Fin.ofNat _)) compare
++  Batteries.RBSet.ofList ((List.range 11).tail.map (Fin.ofNat _) ++ [mldsaPrecompile]) compare
+ 
+ inductive ToExecute (τ : OperationType) where
+   | Code (code : Yul.Ast.contractCode τ)
+diff --git a/EvmYul/UInt256.lean b/EvmYul/UInt256.lean
+index 6a0ac29..9860440 100644
+--- a/EvmYul/UInt256.lean
++++ b/EvmYul/UInt256.lean
+@@ -394,3 +394,15 @@ def ByteArray.copySlice' (src : ByteArray) (srcOff : Nat) (dest : ByteArray) (de
+        ⟨destBegin ++ sourceChunk ++ destEnd⟩
+ 
+ end HicSuntDracones
++
++namespace EvmYul
++
++-- QEY-PROOF FORK: public access to the private `toBytes'_UInt256_le`.
++theorem toBytesBigEndian_length_le {n : ℕ} (h : n < UInt256.size) : (toBytesBigEndian n).length ≤ 32 := by
++  simp [toBytesBigEndian]; exact toBytes'_UInt256_le h
++
++-- QEY-PROOF FORK: `toBytes'` is private.
++theorem toBytesBigEndian_zero : toBytesBigEndian 0 = [] := by
++  simp [toBytesBigEndian, toBytes']
++
++end EvmYul
+diff --git a/lakefile.lean b/lakefile.lean
+index bdbe015..12e7b73 100644
+--- a/lakefile.lean
++++ b/lakefile.lean
+@@ -65,6 +65,8 @@ extern_lib libleanffi pkg := do
+ 
+ lean_lib «Conform»
+ 
++lean_lib «QeyProof»
++
+ @[default_target]
+ lean_lib «EvmYul»
+ 
