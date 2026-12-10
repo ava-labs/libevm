@@ -46,6 +46,27 @@ var (
 	})
 )
 
+// ParametersByName returns the supported parameters whose String() is name.
+func ParametersByName(name string) (mldsa.Parameters, bool) {
+	for _, p := range paramset.All() {
+		if p.String() == name {
+			return p, true
+		}
+	}
+	return mldsa.Parameters{}, false
+}
+
+// MustSelector returns the precompile's parameter-set selector for params,
+// failing t if they are unsupported.
+func MustSelector(t require.TestingT, params mldsa.Parameters) byte {
+	if t, ok := helper(t); ok {
+		t.Helper()
+	}
+	sel, ok := paramset.Selector(params)
+	require.Truef(t, ok, "paramset.Selector(%s)", params)
+	return sel
+}
+
 // Signed is a valid signature with its key, context, and message.
 type Signed struct {
 	SK      *mldsa.PrivateKey
