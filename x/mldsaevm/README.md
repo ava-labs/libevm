@@ -80,3 +80,17 @@ tx := types.NewTx(&types.DynamicFeeTx{
 // context MUST be the one passed to InitCode()
 signature, err := sk.Sign(nil, hash[:], &mldsa.Options{Context: context})
 ```
+
+## Appendix: external μ
+
+ML-DSA signs μ = SHAKE256(`tr` ‖ `0x00` ‖ `c` ‖ `context` ‖ `msg`), a 64-byte digest where `tr` = SHAKE256(`pk`).
+Go's `crypto.MLDSAMu` lets a signer, such as an HSM, receive μ instead of the message, but the resulting signature is an ordinary one that the precompile already verifies given `msg` and `context`.
+
+The precompile therefore doesn't accept μ in place of `msg`:
+
+1. A contract verifying μ would almost certainly need to know `msg` anyway, and since `pk` is already required, only `context` has to be added.
+2. Accepting μ would save at most 255 bytes of `context`, at the expense of computing μ that regular verification computes natively.
+3. An allowlist, if required, can be kept over Keccak256 of `msg` and `context` so each entry fits in a single storage word.
+
+Support is only necessary for a contract that receives a trusted μ without the message.
+If that's ever needed and the Go standard library exposes verification against μ, it can be added as a backwards-compatible upgrade by setting the high bit of `v`, which no current variant uses.
