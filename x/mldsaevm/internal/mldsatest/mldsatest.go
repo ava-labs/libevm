@@ -135,6 +135,12 @@ func MagicWord() []byte {
 	}
 }
 
+// QeyRejectionReturnData returns the same data as would be propagated by
+// a [vm.EVM] when a Qey rejects a signature.
+func QeyRejectionReturnData() []byte {
+	return make([]byte, 32)
+}
+
 func requireResult(t require.TestingT, got, want []byte, gotErr, wantErr error, msg string, args ...any) {
 	if t, ok := helper(t); ok {
 		t.Helper()
@@ -179,7 +185,7 @@ func RequireQeyRejectSig(t require.TestingT, got []byte, err error, msg string, 
 	if t, ok := helper(t); ok {
 		t.Helper()
 	}
-	requireResult(t, got, make([]byte, 32), err, nil, msg, args...)
+	requireResult(t, got, QeyRejectionReturnData(), err, nil, msg, args...)
 }
 
 // RequireRevertEmpty fails t unless got and err are the result of a revert

@@ -70,6 +70,7 @@ func TestMutations(t *testing.T) {
 		rapid.Check(t, qeyNonZeroValueProp(t, deploy))
 		rapid.Check(t, qeyProp(t, deploy))
 		rapid.Check(t, qeyTrailingBytesProp(t, deploy))
+		rapid.Check(t, qeySolidityDifferentialProp(t, deploy))
 	})
 
 	counts := make(map[muttest.Status]int)
