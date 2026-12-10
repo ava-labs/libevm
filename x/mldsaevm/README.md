@@ -27,6 +27,8 @@ A `CREATE2` commitment has a further benefit: anyone can validate a deployment o
 
 The ML-DSA context string is stored in the Qey's code alongside the public key, so it is covered by the same commitment. A signature by the same key for another purpose, under a different context, is therefore rejected even if the signed message is 32 bytes. If the context were instead part of the signature, any such signature could be repackaged for a Qey. Any context of at most 255 bytes is accepted, including an empty one, but a non-empty context that is unique to Qeys is RECOMMENDED.
 
+Thank you to [@Polypup](https://github.com/Polypup) for this recommendation.
+
 ### Chain binding
 
 A Qey verifies whatever 32-byte hash it is given, and has no knowledge of the chain it is deployed on. Because the address is derived with `CREATE2`, the same public key, context, deployer, and salt result in the same Qey address on every chain. Protection against replay across chains is therefore the responsibility of the caller, which is expected to bind the hash to the chain, as Safe does by including the chain ID in its EIP-712 domain separator.
