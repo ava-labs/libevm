@@ -143,8 +143,17 @@ jobs:
         with:
           go-version-file: "go.mod"
 
+      - name: Set up solc
+        uses: arr4n/setup-solc@f32974c0d178d532a0c79f54e96b2683a4de962a # v0.3.0
+        with:
+          versions: 0.5.17
+
       - name: Run `go generate`
         run: go list ./... | grep -Pv "${EXCLUDE_REGEX}" | xargs go generate;
+
+      - name: Run `go generate` in `x`
+        working-directory: ./x
+        run: go generate ./...
 
       - name: git diff
         run: git diff --exit-code

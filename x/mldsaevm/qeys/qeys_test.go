@@ -19,7 +19,9 @@ package qeys
 import (
 	"bytes"
 	"crypto/mldsa"
+	_ "embed"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
@@ -141,26 +143,22 @@ func deployInitCode(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, contex
 	return addr
 }
 
-var isValidSignatureABI abi.Method
+var (
+	//go:embed testdata/ERC1271.abi
+	erc1271ABIJSON      string
+	isValidSignatureABI abi.Method
+)
 
 func init() {
-	var hash, sig, res abi.Type
-	for typ, dest := range map[string]*abi.Type{
-		"bytes32": &hash,
-		"bytes":   &sig,
-		"bytes4":  &res,
-	} {
-		var err error
-		*dest, err = abi.NewType(typ, "", nil)
-		if err != nil {
-			panic(err)
-		}
+	erc1271, err := abi.JSON(strings.NewReader(erc1271ABIJSON))
+	if err != nil {
+		panic(err)
 	}
-	isValidSignatureABI = abi.NewMethod(
-		"isValidSignature", "isValidSignature", abi.Function, "view", false, false,
-		abi.Arguments{{Type: hash}, {Type: sig}},
-		abi.Arguments{{Type: res}},
-	)
+	isValidSignatureABI = erc1271.Methods["isValidSignature"]
+}
+
+func TestMagicValue(t *testing.T) {
+	require.Equalf(t, mldsatest.MagicWord()[:4], isValidSignatureABI.ID, "isValidSignature() selector from ERC-1271 ABI")
 }
 
 func isValidSignature(t require.TestingT, evm *vm.EVM, contract common.Address, hash common.Hash, sig []byte) (ret []byte, gasUsed uint64, _ error) {
