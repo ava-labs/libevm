@@ -24,6 +24,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/holiman/uint256"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
@@ -65,7 +66,8 @@ func (e *abiEncoding) sigPos() int {
 // of zero padding.
 func drawEquivalentEncoding(t *rapid.T, hash common.Hash, sig []byte) *abiEncoding {
 	// A gap of at least 192 bytes makes the offset at least 256, so it doesn't
-	// fit in a single byte.
+	// fit in a single byte. [rapid.SliceOfN] over the whole range would almost
+	// never draw one because it's biased towards short slices.
 	gap := rapid.OneOf(
 		rapid.SliceOfN(rapid.Byte(), 0, 64),
 		rapid.SliceOfN(rapid.Byte(), 192, 288),
@@ -107,7 +109,9 @@ func abiDecode(calldata []byte) (hash common.Hash, sig []byte, ok bool) {
 // It also demonstrates that a Qey rejects calldata from which the ABI decoder
 // doesn't recover the signature, with one exception: CALLDATACOPY pads
 // calldata with zeros, so a signature missing only trailing zero bytes is seen
-// in full.
+// in full. Although Solidity's decoder would reject this, it can't be used to
+// forge a signature, so it isn't a security risk and a CALLDATASIZE check
+// would waste gas.
 func TestQeyABIEncodings(t *testing.T) {
 	rapid.Check(t, qeyABIEncodingsProp(t, deployInitCode))
 }
@@ -129,7 +133,12 @@ func qeyABIEncodingsProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		enc := drawEquivalentEncoding(t, hash, s.Sig)
 		calldata := enc.calldata()
 		gotHash, gotSig, ok := abiDecode(calldata)
-		require.Truef(t, ok && gotHash == hash && bytes.Equal(gotSig, s.Sig), "ABI decoder recovers the arguments from the equivalent encoding %#x", calldata)
+		require.Truef(t, ok, "abiDecode(<equivalent encoding>) ok; calldata %#x", calldata)
+		assert.Equalf(t, hash, gotHash, "abiDecode(<equivalent encoding>) hash")
+		assert.Equalf(t, s.Sig, gotSig, "abiDecode(<equivalent encoding>) signature")
+		if t.Failed() {
+			t.FailNow()
+		}
 
 		got, _, err := evm.StaticCall(caller, addr, calldata, 30e6)
 		mldsatest.RequireQeyAcceptSig(t, got, err, "isValidSignature(<equivalent encoding>)")
@@ -150,7 +159,10 @@ func qeyABIEncodingsProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 				enc.offset = drawAtLeast2To64(t, "offset")
 			},
 			"offset wraps around": func() {
-				// The signature's position, 36 + offset, overflows.
+				// Without wrapping around, the length can't start before byte 4
+				// nor the signature before byte 36. Every k puts the signature
+				// somewhere from byte 0 to 35, inside the selector, the hash or
+				// the offset word.
 				k := rapid.Uint64Range(1, 36).Draw(t, "offset distance below 2^256")
 				enc.offset.Sub(new(uint256.Int), uint256.NewInt(k))
 			},
