@@ -1,23 +1,45 @@
 diff --git a/EvmYul/EVM/PrecompiledContracts.lean b/EvmYul/EVM/PrecompiledContracts.lean
-index 414bdf9..02bc0ac 100644
+index 414bdf9..6e6a1a9 100644
 --- a/EvmYul/EVM/PrecompiledContracts.lean
 +++ b/EvmYul/EVM/PrecompiledContracts.lean
-@@ -20,6 +20,34 @@ import EvmYul.FFI.ffi
+@@ -20,6 +20,56 @@ import EvmYul.FFI.ffi
  
  open EvmYul
  
 +/-!
-+QEY-PROOF FORK: the ML-DSA precompile. Verification and gas pricing are
-+`opaque` so nothing can be proven about them other than what follows from
-+`Ξ_MLDSA`: the output is the word 1 or empty, and the call never fails with
-+sufficient gas.
++QEY-PROOF FORK: the ML-DSA precompile. Verification is `opaque`, so nothing
++can be proven about it other than what follows from `Ξ_MLDSA`: the output is
++the word 1 or empty, and the call never fails with sufficient gas. Gas pricing
++is libevm's `RequiredGas` formula with `opaque` coefficients.
 +-/
 +
 +/-- Whether the precompile input encodes a valid ML-DSA signature. -/
 +opaque mldsaVerify : ByteArray → Bool
 +
-+/-- The gas charged by the precompile for its input. -/
-+opaque mldsaGas : ByteArray → ℕ
++opaque mldsaGasBase44 : ℕ
++opaque mldsaGasBase65 : ℕ
++opaque mldsaGasBase87 : ℕ
++opaque mldsaGasPerMessageWord : ℕ
++
++/-- Base gas, public-key size and signature size for a parameter-set selector. -/
++def mldsaParams : UInt8 → Option (ℕ × ℕ × ℕ)
++  | 44 => some (mldsaGasBase44, 1312, 2420)
++  | 65 => some (mldsaGasBase65, 1952, 3309)
++  | 87 => some (mldsaGasBase87, 2592, 4627)
++  | _ => none
++
++/-- The gas charged by the precompile for its input, as in libevm's `RequiredGas`. -/
++def mldsaGas (input : ByteArray) : ℕ :=
++  let invalidGas := mldsaGasBase44
++  match input.get? 0 >>= mldsaParams with
++  | none => invalidGas
++  | some (base, p, s) =>
++    match input.get? (1 + p) with
++    | none => invalidGas
++    | some c =>
++      let k := 1 + p + 1 + c.toNat + s
++      if input.size < k then invalidGas
++      else base + mldsaGasPerMessageWord * ((input.size - k + 31) / 32)
 +
 +def Ξ_MLDSA
 +  (σ : (AccountMap .EVM))
