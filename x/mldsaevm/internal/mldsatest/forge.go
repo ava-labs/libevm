@@ -21,6 +21,8 @@ import (
 	"crypto/sha3"
 	"errors"
 	"fmt"
+
+	"github.com/ava-labs/libevm/x/mldsaevm/weak"
 )
 
 // forgeParams holds the FIPS 204 parameters needed to forge a signature for a
@@ -81,6 +83,62 @@ func ForgeZeroT1Sig(pk *mldsa.PublicKey, context string, msg []byte) ([]byte, er
 
 	sig := append(cTilde, z...)
 	return append(sig, hints...), nil
+}
+
+// WeakT1PublicKey returns rho || pack(t1) where every t1 coefficient is 0 or
+// [weak.CoeffMax], chosen by mask (bit i of the flattened k*256 coefficients; a mask
+// shorter than needed is treated as zero-extended). Every such key admits
+// [ForgeWeakT1Sig]. All-zero mask is the zero-t1 key; all-ones is rho || 0xFF...FF.
+func WeakT1PublicKey(params mldsa.Parameters, rho [32]byte, mask []byte) (*mldsa.PublicKey, error) {
+	p, ok := forgeTable[params]
+	if !ok {
+		return nil, errors.New("invalid parameter set")
+	}
+	n := p.k * 256
+	t1 := make([]byte, n*10/8)
+	for i := 0; i < n; i++ {
+		if i/8 >= len(mask) || mask[i/8]>>(i%8)&1 == 0 {
+			continue
+		}
+		for b := 0; b < 10; b++ { // SimpleBitPack, little-endian bit order
+			if weak.CoeffMax>>b&1 == 0 {
+				continue
+			}
+			bit := i*10 + b
+			t1[bit/8] |= 1 << (bit % 8)
+		}
+	}
+	return mldsa.NewPublicKey(params, append(rho[:], t1...))
+}
+
+// ForgeWeakT1Sig returns a signature over msg with context ctx that a FIPS 204
+// verifier accepts, without a private key, for any pk from [WeakT1PublicKey].
+//
+// With z = 0: w' = -c*t1*2^d. Each t1*2^d coefficient is 0 or -1 mod q, so
+// w' has coefficients bounded by tau (<= 60) < gamma2, HighBits(w') = 0, and
+// with no hints w1' = 0. The only remaining check is c~ == H(mu || w1Encode(0)),
+// which uses public data only. Not valid for other t1 values in general.
+func ForgeWeakT1Sig(pk *mldsa.PublicKey, context string, msg []byte) ([]byte, error) {
+	p, ok := forgeTable[pk.Parameters()]
+	if !ok {
+		return nil, errors.New("invalid parameter set")
+	}
+	if len(context) > maxContextLength {
+		return nil, fmt.Errorf("context too long")
+	}
+
+	tr := shake(64, pk.Bytes())
+	mu := shake(64, tr, []byte{0, byte(len(context))}, []byte(context), msg)
+	cTilde := shake(p.lambdaBytes, mu, make([]byte, p.k*256*p.w1Bits/8))
+
+	// z = 0 is packed as gamma1 - 0 = gamma1: the top bit of each field.
+	z := make([]byte, p.l*256*p.gamma1Bits/8)
+	for i := 0; i < p.l*256; i++ {
+		bit := i*p.gamma1Bits + p.gamma1Bits - 1
+		z[bit/8] |= 1 << (bit % 8)
+	}
+	sig := append(cTilde, z...)
+	return append(sig, make([]byte, p.omega+p.k)...), nil // no hints
 }
 
 func shake(n int, parts ...[]byte) []byte {

@@ -46,7 +46,7 @@ Input is a plain concatenation of fixed- and length-prefixed fields; there is no
 | `sig` | `s` | Signature: 2420, 3309, or 4627 |
 | `msg` | remainder | The signed message |
 
-Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty. A public key whose `t1` component is zero is degenerate: FIPS 204 accepts signatures for it that anyone can compute without the private key, so the precompile rejects every signature for such a key (see [`DegeneratePublicKey`](./precompile.go)). Malformed input is treated as an invalid signature and the precompile never reverts. Empty output on failure means that calling an address without the precompile fails closed.
+Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty. Verification is exactly that of FIPS 204, so the precompile doesn't reject weak public keys, for which anyone can compute a valid signature without the private key (see [below](#weak-public-keys)). Malformed input is treated as an invalid signature and the precompile never reverts. Empty output on failure means that calling an address without the precompile fails closed.
 
 > [!NOTE]
 > Gas pricing is preliminary and the precompile address is yet to be determined.
@@ -55,9 +55,17 @@ Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty
 
 A Qey is written in [SpecOps](https://github.com/arr4n/specops), compiled by `qeys.InitCode()`, and tested against a production EVM implementation.
 
-`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly the ML-DSA signature, made with the Qey's context; any other length is rejected. All other calls revert, as do any call or deployment with non-zero value. `qeys.InitCode()` returns an error for a degenerate public key, because no signature for it can ever be valid.
+`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly the ML-DSA signature, made with the Qey's context; any other length is rejected. All other calls revert, as do any call or deployment with non-zero value. `qeys.InitCode()` returns an error for any weak public key (see [below](#weak-public-keys)).
 
-The init code itself deliberately doesn't check for a degenerate public key, so one deployed by other means is possible. Such a Qey can't be forged, because the precompile rejects every signature for its key; it can only ever return zero. It is therefore no worse than any other address that never returns the magic value, which an attacker can already offer in its place. Checking on-chain would add a loop over up to 2560 bytes of public key to the constructor, for no security benefit. Anyone validating a Qey's address off-chain, with the public key, can check for degeneracy themselves.
+### Weak public keys
+
+A weak key, e.g. one with `t1 = 0` or with every `t1` coefficient in $\{0, 2^{10}-1\}$ (i.e. $t_1 \cdot 2^d \equiv 0$ or $-1 \pmod q$), admits keyless forgery: $z = 0$, no hints, and $\tilde{c} = H(\mu \parallel w_1\text{Encode}(0))$, all computed from public data. Key generation never produces one, except with negligible probability, so a weak key has to be deliberately constructed.
+
+Avoiding weak keys is the responsibility of whoever generates the key, not of the verifier.
+
+1. The precompile doesn't check. A weak key only harms someone who trusts a key chosen by another party, and that party could equally have leaked a real private key, so rejecting weak keys stops nothing. A check would also be a non-standard deviation from FIPS 204 in consensus code, which every client must reproduce exactly; Wycheproof's `ZeroPublicKey` vectors note that weak keys are "none of the verification algorithm's business".
+2. `qeys.InitCode()` uses a stricter but more complex check ([`weak`](./weak)), so an honest deployer can't bind a Qey to a weak key.
+3. The init code doesn't check at all. Anyone who deploys a Qey by other means chooses its key, and a party that relies on a Qey can run the same check off-chain on the key in its code. An on-chain check would add a loop over up to 2560 bytes of public key to the constructor.
 
 > [!NOTE]
 > Safe v1.5.0 calls `isValidSignature(bytes32,bytes)`, which a Qey implements. Safe v1.3.0 and v1.4.1 instead call the legacy `isValidSignature(bytes,bytes)`, which is not (yet) supported.

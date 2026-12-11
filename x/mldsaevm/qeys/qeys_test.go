@@ -336,18 +336,21 @@ func qeyConstructorProp(t require.TestingT) func(*rapid.T) {
 	}
 }
 
-func TestDegeneratePublicKey(t *testing.T) {
+func TestWeakPublicKey(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		params := mldsatest.GenParameters.Draw(t, "parameters")
 		rho := mldsatest.GenHash.Draw(t, "rho")
-		pk, err := mldsatest.ZeroT1PublicKey(params, rho)
-		require.NoErrorf(t, err, "mldsatest.ZeroT1PublicKey(%s, %#x)", params, rho)
+		// An empty mask results in the zero key, which the precompile rejects;
+		// all others are only rejected by [InitCode].
+		mask := rapid.SliceOfN(rapid.Byte(), 0, params.PublicKeySize()-32).Draw(t, "mask")
+		pk, err := mldsatest.WeakT1PublicKey(params, rho, mask)
+		require.NoErrorf(t, err, "mldsatest.WeakT1PublicKey(%s, %#x, %#x)", params, rho, mask)
 		context := mldsatest.GenContext.Draw(t, "context")
 
 		_, err = InitCode(pk, context, precompileAddr)
-		require.Errorf(t, err, "InitCode(<degenerate %s public key>, ...)", params)
+		require.ErrorIsf(t, err, errWeakPublicKey, "InitCode(<weak %s public key>, ...)", params)
 		_, err = CodeHash(pk, context, precompileAddr)
-		require.Errorf(t, err, "CodeHash(<degenerate %s public key>, ...)", params)
+		require.ErrorIsf(t, err, errWeakPublicKey, "CodeHash(<weak %s public key>, ...)", params)
 	})
 }
 

@@ -42,9 +42,10 @@ const maxContextLength = 255
 //   - all remaining bytes: the message.
 //
 // If the signature is valid, Run returns a 32-byte word equal to 1, otherwise
-// it returns empty output. No signature is valid for a public key for which
-// [DegeneratePublicKey] returns true. Malformed input is treated as an invalid signature
-// and no error is ever returned. Empty output on failure means that a call to
+// it returns empty output. Verification is exactly that of FIPS 204, so weak
+// public keys, for which anyone can compute a valid signature, are not
+// rejected; see the README for the rationale. Malformed input is treated as
+// an invalid signature and no error is ever returned. Empty output on failure means that a call to
 // an address without the precompile fails closed.
 //
 // See [Input] for building input.
@@ -133,24 +134,7 @@ func verify(input []byte) bool {
 	if err != nil {
 		return false
 	}
-	if DegeneratePublicKey(pk) {
-		return false
-	}
 	return mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context}) == nil
-}
-
-// DegeneratePublicKey reports whether pk's t1 vector is zero, i.e. whether
-// every byte of its encoding after the 32-byte seed, rho, is zero. FIPS 204
-// verification accepts, for any such key, a signature that anyone can compute
-// without the private key, so [Precompile] rejects all signatures for these
-// keys.
-func DegeneratePublicKey(pk *mldsa.PublicKey) bool {
-	for i, b := range pk.Bytes() {
-		if i >= 32 && b != 0 {
-			return false
-		}
-	}
-	return true
 }
 
 // Input returns input for [Precompile] that verifies sig as a

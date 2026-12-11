@@ -20,30 +20,65 @@ import (
 	"crypto/mldsa"
 	"testing"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
+	"github.com/ava-labs/libevm/x/mldsaevm/weak"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 )
 
 func TestForgeZeroT1(t *testing.T) {
-	for _, p := range paramset.All() {
-		t.Run(p.String(), func(t *testing.T) {
-			rapid.Check(t, propForgeZeroT1(p))
-		})
-	}
+	t.Parallel()
+	rapid.Check(t, propForgeZeroT1())
 }
 
-func propForgeZeroT1(p mldsa.Parameters) func(*rapid.T) {
+func FuzzForgeZeroT1(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(propForgeZeroT1()))
+}
+
+func propForgeZeroT1() func(*rapid.T) {
 	return func(t *rapid.T) {
+		p := GenParameters.Draw(t, "parameter set")
+
 		rho := GenHash.Draw(t, "rho")
 		pk, err := ZeroT1PublicKey(p, rho)
 		require.NoErrorf(t, err, "ZeroT1PublicKey(%#x)", rho)
+
+		assert.True(t, weak.PublicKey(pk), "weak.PublicKey(ZeroT1PublicKey())")
 
 		context := GenContext.Draw(t, "context")
 		msg := rapid.SliceOf(rapid.Byte()).Draw(t, "message")
 
 		sig, err := ForgeZeroT1Sig(pk, context, msg)
 		require.NoError(t, err, "ForgeZeroT1Sig(...)")
-		require.NoErrorf(t, mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context}), "mldsa.Verify(ForgeZeroT1Sig())")
+		require.NoErrorf(t, mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context}), "mldsa.Verify(ForgeZeroT1Sig(...))")
+	}
+}
+
+func TestForgeWeakT1(t *testing.T) {
+	t.Parallel()
+	rapid.Check(t, propForgeWeakT1())
+}
+
+func FuzzForgeWeakT1(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(propForgeWeakT1()))
+}
+
+func propForgeWeakT1() func(*rapid.T) {
+	return func(t *rapid.T) {
+		p := GenParameters.Draw(t, "parameter set")
+
+		rho := GenHash.Draw(t, "rho")
+		mask := rapid.SliceOfN(rapid.Byte(), 0, p.PublicKeySize()-32).Draw(t, "mask")
+		pk, err := WeakT1PublicKey(p, rho, mask)
+		require.NoErrorf(t, err, "WeakT1PublicKey(%#x, %#x)", rho, mask)
+
+		assert.True(t, weak.PublicKey(pk), "weak.PublicKey(WeakT1PublicKey())")
+
+		context := GenContext.Draw(t, "context")
+		msg := rapid.SliceOf(rapid.Byte()).Draw(t, "message")
+
+		sig, err := ForgeWeakT1Sig(pk, context, msg)
+		require.NoError(t, err, "ForgeWeakT1Sig(...)")
+		require.NoErrorf(t, mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context}), "mldsa.Verify(ForgeWeakT1Sig(...))")
 	}
 }

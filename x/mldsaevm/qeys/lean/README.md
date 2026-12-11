@@ -80,7 +80,7 @@ x = 0 &\implies \mathit{depth} \geq 1024 \lor g_\text{forwarded} < \mathit{gas}(
 
 ## Modelling
 
-1. $V$ is `opaque`: the proof holds for every function $V$, so it needs no model of ML-DSA. It therefore covers the precompile's rejection of degenerate keys, or any other change to $V$.
+1. $V$ is `opaque`: the proof holds for every function $V$, so it needs no model of ML-DSA. It therefore holds whatever $V$ does with any particular input, including weak keys.
 2. $\mathit{gas}$ is libevm's `RequiredGas` formula: a per-parameter-set base plus a per-32-byte-word charge on the message, with the ML-DSA-44 base for malformed input. The coefficients are `opaque`, so the proof holds for any values.
 3. The precompile is at the placeholder address `0x1111…11` (20 bytes). The real address is set at fork activation; changing it changes only the `PUSH20` immediate.
 4. The patch also makes `ffi.ByteArray.zeroes` a definition, splits precompile dispatch out of `Θ` and adds three `UInt256` byte lemmas. Every change is marked `QEY-PROOF FORK`.
