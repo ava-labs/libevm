@@ -12,12 +12,13 @@ def mldsaOut (d : ByteArray) : ByteArray := if mldsaVerify d then (UInt256.ofNat
 theorem Θ_mldsa (f : ℕ) blobs cA gbh blocks σ σ₀ A s o r g p v v' d e H w :
     ∃ cA' σ' g' A' z out,
       Θ (f+1) blobs cA gbh blocks σ σ₀ A s o r (.Precompiled mldsaPrecompile) g p v v' d e H w
-        = .ok (cA', σ', g', A', z, out) ∧ (z = true → out = mldsaOut d) := by
+        = .ok (cA', σ', g', A', z, out) ∧ out = (if z then mldsaOut d else .empty) ∧
+      (z = true ↔ mldsaGas d ≤ g.toNat) := by
   rw [Θ.eq_2]
   simp only [runPrecompiled, if_pos rfl, bind, Except.bind, pure]
   refine ⟨_, _, _, _, _, _, rfl, ?_⟩
   simp only [Ξ_MLDSA]
-  split <;> simp [mldsaOut]
+  split <;> rename_i hg <;> simp [mldsaOut] <;> omega
 
 theorem call_mldsa {f c blobs gas src rcp t v' io is oo os perm st x st'}
     (ht : AccountAddress.ofUInt256 t = mldsaPrecompile)
@@ -25,25 +26,40 @@ theorem call_mldsa {f c blobs gas src rcp t v' io is oo os perm st x st'}
     ∃ o, st'.executionEnv = st.executionEnv ∧
       st'.pc = st.pc ∧ st'.stack = st.stack ∧ st'.returnData = o ∧
       st'.memory = o.write 0 st.memory oo.toNat (min os (.ofNat o.size)).toNat ∧
-      (x ≠ ⟨0⟩ → o = mldsaOut (st.memory.readWithPadding io.toNat is.toNat)) := by
+      st'.activeWords = .ofNat (MachineState.M (MachineState.M st.activeWords.toNat io.toNat is.toNat)
+        oo.toNat os.toNat) ∧
+      (x = ⟨0⟩ ∨ x = ⟨1⟩) ∧
+      o = (if x = ⟨0⟩ then .empty else mldsaOut (st.memory.readWithPadding io.toNat is.toNat)) ∧
+      (x = ⟨0⟩ → 1024 ≤ st.executionEnv.depth ∨
+        (UInt256.ofNat (Ccallgas (AccountAddress.ofUInt256 t) (AccountAddress.ofUInt256 rcp) ⟨0⟩ gas
+          st.accountMap st.toMachineState st.substate)).toNat <
+          mldsaGas (st.memory.readWithPadding io.toNat is.toNat)) := by
   rw [call.eq_2] at h
   simp only [ht, toExecute_mldsa, bind, Except.bind] at h
   split at h
-  · cases f with
+  · rename_i hcond
+    cases f with
     | zero => simp [Θ] at h
     | succ f =>
-      obtain ⟨cA', σ', g', A', z, out, hΘ, hz⟩ := Θ_mldsa f _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      obtain ⟨cA', σ', g', A', z, out, hΘ, hout, hz⟩ := Θ_mldsa f _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
       rw [hΘ] at h
       simp only [pure, Except.pure] at h
       cases h
-      refine ⟨out, rfl, rfl, rfl, rfl, rfl, ?_⟩
-      intro hx
-      apply hz
-      by_contra hz'
-      simp [hz'] at hx
-  · cases h
-    refine ⟨.empty, rfl, rfl, rfl, rfl, rfl, ?_⟩
-    simp
+      rw [ht]
+      have hd : ¬ (st.executionEnv.depth == 1024) = true := by simp; omega
+      have hf : ¬ (⟨0⟩ : UInt256) > Option.elim (st.accountMap.find? st.executionEnv.codeOwner) ⟨0⟩
+          (·.balance) := fun h => Nat.not_lt_zero _ h
+      refine ⟨out, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+      cases z <;> simp_all
+  · rename_i hcond
+    cases h
+    rw [ht]
+    have h0 : (⟨0⟩ : UInt256) ≤ Option.option ⟨0⟩ (fun x => x.balance)
+        (Batteries.RBMap.find? st.accountMap st.executionEnv.codeOwner) := Nat.zero_le _
+    refine ⟨.empty, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    refine ⟨Or.inl rfl, by simp, fun _ => Or.inl ?_⟩
+    by_contra hlt
+    exact hcond ⟨h0, by omega⟩
 
 theorem toNat_min (a b : UInt256) : (min a b).toNat = min a.toNat b.toNat := by
   show (if a ≤ b then a else b).toNat = _
@@ -60,14 +76,14 @@ theorem mldsaOut_len (d : ByteArray) : (bl (mldsaOut d)).length ≤ 32 := by
 theorem op_staticcall {I s s' pc gas dst io is oo os stk M rd f c g}
     (hH : Holds I s pc (gas :: dst :: io :: is :: oo :: os :: stk) M rd)
     (ht : AccountAddress.ofUInt256 dst = mldsaPrecompile) (hio : io.toNat = 0) (hoo : oo.toNat = 0)
-    (hos : os = .ofNat 32) (his : is.toNat < 2^16)
+    (hos : os = .ofNat 32) (his : is.toNat < 2^16) (his0 : 0 < is.toNat)
     (h : EVM.step (f+1) c (some (.STATICCALL, none)) { s with gasAvailable := g } = .ok s') :
-    ∃ x o M', Holds I s' (pc + 1) (x :: stk) M' o ∧
-      (x ≠ ⟨0⟩ → o = mldsaOut ⟨⟨(List.range is.toNat).map M⟩⟩ ∧
-        ∀ i, M' i = wmem M (bl o) 0 0 (bl o).length i) := by
-  obtain ⟨hI, hpc, hstk, hM, hlen, hrd⟩ := hH
+    ∃ x o M', Holds I s' (pc + 1) (x :: stk) M' o ∧ (x = ⟨0⟩ ∨ x = ⟨1⟩) ∧
+      o = (if x = ⟨0⟩ then .empty else mldsaOut ⟨⟨(List.range is.toNat).map M⟩⟩) ∧
+      ∀ i, M' i = wmem M (bl o) 0 0 (bl o).length i := by
+  obtain ⟨hI, hpc, hstk, hM, hlen, haw, hrd⟩ := hH
   obtain ⟨⟨ts, ms⟩, pc', stack', el⟩ := s
-  simp only at hI hpc hstk hM hlen hrd
+  simp only at hI hpc hstk hM hlen haw hrd
   subst hI hpc hstk hrd
   cases f with
   | zero => cases h
@@ -84,31 +100,39 @@ theorem op_staticcall {I s s' pc gas dst io is oo os stk M rd f c g}
   rename_i r hr
   obtain ⟨x, st'⟩ := r
   cases h
-  obtain ⟨o, hI', hpc', hstk', hrd', hmem', hx⟩ := call_mldsa ht hr
-  dsimp only at hmem' hx
-  have hn : (min os (UInt256.ofNat o.size)).toNat ≤ 32 := by
-    rw [toNat_min, hos]; exact Nat.min_le_left _ _
-  refine ⟨x, o, fun i => pv (bl st'.memory) i, ⟨?_, ?_, ?_, fun _ => rfl, ?_, ?_⟩, ?_⟩
+  obtain ⟨o, hI', hpc', hstk', hrd', hmem', haw', hx01, ho, -⟩ := call_mldsa ht hr
+  dsimp only at hmem' haw' ho
+  have hd : ms.memory.readWithPadding io.toNat is.toNat = ⟨⟨(List.range is.toNat).map M⟩⟩ := by
+    apply ba_ext; rw [bl_readWithPadding _ _ _ (by omega), hio]
+    simp [slice, hM, bl_mk]
+  rw [hd] at ho
+  have hol : (bl o).length ≤ 32 := by
+    rw [ho]; split
+    · simp [bl_empty]
+    · exact mldsaOut_len _
+  have hn' : (min os (UInt256.ofNat o.size)).toNat = (bl o).length := by
+    rw [toNat_min, hos, size_eq, toNat_ofNat_small (by omega), toNat_ofNat_small (by omega)]
+    omega
+  have hwl := length_write o ms.memory 0 oo.toNat (min os (UInt256.ofNat o.size)).toNat
+    (by omega) (by omega) (by omega)
+  rw [hn'] at hwl
+  refine ⟨x, o, fun i => pv (bl st'.memory) i, ⟨?_, ?_, ?_, fun _ => rfl, ?_, ?_, ?_⟩, hx01, ho, fun i => ?_⟩
   · simpa [EVM.State.replaceStackAndIncrPC, EVM.State.incrPC] using hI'
   · simp only [EVM.State.replaceStackAndIncrPC, EVM.State.incrPC, hpc']; exact ofNat_add _ _
   · simp [EVM.State.replaceStackAndIncrPC, EVM.State.incrPC, Stack.push]
   · simp only [EVM.State.replaceStackAndIncrPC, EVM.State.incrPC]
-    rw [hmem']
-    have := length_write o ms.memory 0 oo.toNat (min os (UInt256.ofNat o.size)).toNat (by omega) (by omega) (by omega)
-    omega
+    rw [hmem', hn']; omega
+  · simp only [EVM.State.replaceStackAndIncrPC, EVM.State.incrPC]
+    rw [hmem', haw', hn']
+    have hM2 : ∀ w f l, 0 < l → MachineState.M w f l = max w ((f + l + 31) / 32) := by
+      intro w f l hl; unfold MachineState.M; split <;> omega
+    have hos' : os.toNat = 32 := by rw [hos]; rfl
+    rw [hoo] at hwl
+    rw [hM2 _ _ _ his0, hM2 _ _ _ (by omega), hos', hio, hoo]
+    rw [toNat_ofNat_small (by simp only [Nat.max_def]; split <;> split <;> omega)]
+    simp only [Nat.max_def]; split <;> split <;> omega
   · simpa [EVM.State.replaceStackAndIncrPC, EVM.State.incrPC] using hrd'
-  · intro hx0
-    have ho := hx hx0
-    have hd : ms.memory.readWithPadding io.toNat is.toNat = ⟨⟨(List.range is.toNat).map M⟩⟩ := by
-      apply ba_ext; rw [bl_readWithPadding _ _ _ (by omega), hio]
-      simp [slice, hM, bl_mk]
-    rw [hd] at ho
-    refine ⟨ho, fun i => ?_⟩
-    show pv (bl st'.memory) i = _
-    have hol : (bl o).length ≤ 32 := ho ▸ mldsaOut_len _
-    have hn' : (min os (UInt256.ofNat o.size)).toNat = (bl o).length := by
-      rw [toNat_min, hos, size_eq, toNat_ofNat_small (by omega), toNat_ofNat_small (by omega)]
-      omega
+  · show pv (bl st'.memory) i = _
     rw [hmem', pv_write _ _ _ _ _ _ (by omega) (by omega) (by omega), hn', hoo]
     simp only [wmem, hM]
 

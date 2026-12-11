@@ -135,7 +135,7 @@ index a7178da..a17deec 100644
  @[extern "keccak256"]
  opaque keccak256 (input : @& ByteArray) (len : USize) : ByteArray
 diff --git a/EvmYul/State/Account.lean b/EvmYul/State/Account.lean
-index f0cee58..ff2e789 100644
+index f0cee58..5f00ab4 100644
 --- a/EvmYul/State/Account.lean
 +++ b/EvmYul/State/Account.lean
 @@ -8,12 +8,18 @@ import EvmYul.Yul.Ast
@@ -143,10 +143,10 @@ index f0cee58..ff2e789 100644
  namespace EvmYul
  
 +/--
-+  QEY-PROOF FORK: address of the ML-DSA precompile. This is the placeholder used
-+  by libevm's tests, as the final address is yet to be determined.
++  QEY-PROOF FORK: address of the ML-DSA precompile: a placeholder, as the final
++  address is yet to be determined.
 +-/
-+def mldsaPrecompile : AccountAddress := Fin.ofNat _ 0x4d4c2d44534120707265636f6d70696c65
++def mldsaPrecompile : AccountAddress := Fin.ofNat _ 0x1111111111111111111111111111111111111111
 +
  /--
    Precompiled contract addresses.
@@ -159,10 +159,10 @@ index f0cee58..ff2e789 100644
  inductive ToExecute (τ : OperationType) where
    | Code (code : Yul.Ast.contractCode τ)
 diff --git a/EvmYul/UInt256.lean b/EvmYul/UInt256.lean
-index 6a0ac29..9860440 100644
+index 6a0ac29..33f3675 100644
 --- a/EvmYul/UInt256.lean
 +++ b/EvmYul/UInt256.lean
-@@ -394,3 +394,15 @@ def ByteArray.copySlice' (src : ByteArray) (srcOff : Nat) (dest : ByteArray) (de
+@@ -394,3 +394,21 @@ def ByteArray.copySlice' (src : ByteArray) (srcOff : Nat) (dest : ByteArray) (de
         ⟨destBegin ++ sourceChunk ++ destEnd⟩
  
  end HicSuntDracones
@@ -176,6 +176,12 @@ index 6a0ac29..9860440 100644
 +-- QEY-PROOF FORK: `toBytes'` is private.
 +theorem toBytesBigEndian_zero : toBytesBigEndian 0 = [] := by
 +  simp [toBytesBigEndian, toBytes']
++
++theorem toBytesBigEndian_one : toBytesBigEndian 1 = [1] := by
++  simp [toBytesBigEndian, toBytes']
++  rw [show 1 / UInt8.size = 0 by decide]
++  simp [toBytes']
++  rfl
 +
 +end EvmYul
 diff --git a/lakefile.lean b/lakefile.lean

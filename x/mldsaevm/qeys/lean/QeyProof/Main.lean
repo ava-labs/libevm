@@ -66,7 +66,8 @@ theorem mul_toNat_zero (a b : UInt256) (hb : b.toNat = 0) : a * b = ⟨0⟩ := b
 /-- The final word is `magic` or zero; if `magic`, the call succeeded and returned 32 bytes. -/
 theorem result_word (x m o : UInt256) :
     ∃ b : Bool, magic * UInt256.land x (UInt256.land (UInt256.eq o (.ofNat 32)) (UInt256.eq m (.ofNat 1)))
-        = (if b then magic else ⟨0⟩) ∧ (b → x ≠ ⟨0⟩ ∧ o = .ofNat 32) := by
+        = (if b then magic else ⟨0⟩) ∧ (b → x ≠ ⟨0⟩ ∧ o = .ofNat 32) ∧
+      (x = ⟨1⟩ → o = .ofNat 32 → m = .ofNat 1 → b) := by
   have h1 := toNat_eq m (.ofNat 1)
   have h2 := toNat_eq o (.ofNat 32)
   have ha1 := toNat_land (UInt256.eq o (.ofNat 32)) (UInt256.eq m (.ofNat 1))
@@ -76,8 +77,11 @@ theorem result_word (x m o : UInt256) :
   have l2 : (UInt256.land x (UInt256.land (UInt256.eq o (.ofNat 32)) (UInt256.eq m (.ofNat 1)))).toNat ≤ 1 := by
     rw [ha2]; exact Nat.le_trans Nat.and_le_right l1
   by_cases hz : (UInt256.land x (UInt256.land (UInt256.eq o (.ofNat 32)) (UInt256.eq m (.ofNat 1)))).toNat = 0
-  · exact ⟨false, mul_toNat_zero _ _ hz, by simp⟩
-  · refine ⟨true, mul_toNat_one _ _ (by omega), fun _ => ⟨?_, ?_⟩⟩
+  · refine ⟨false, mul_toNat_zero _ _ hz, by simp, ?_⟩
+    rintro rfl rfl rfl
+    rw [ha2, ha1, h1, h2, if_pos rfl, if_pos rfl] at hz
+    exact absurd hz (by decide)
+  · refine ⟨true, mul_toNat_one _ _ (by omega), fun _ => ⟨?_, ?_⟩, fun _ _ _ => rfl⟩
     · rintro rfl
       rw [ha2] at hz; exact hz (by simp [toNat_zero])
     · by_contra hne
@@ -91,6 +95,13 @@ theorem bl_zero_toByteArray : bl (⟨0⟩ : UInt256).toByteArray = List.replicat
     List.length_replicate, Nat.add_zero] at hl ⊢
   rw [hl]
 
+theorem fromBytes_one_toByteArray :
+    fromBytesBigEndian (bl (UInt256.ofNat 1).toByteArray) = 1 := by
+  have h0 : bl (BE (UInt256.ofNat 1).toNat) = [1] := by
+    simp [BE, toNat_ofNat_small, toBytesBigEndian_one]
+  simp only [UInt256.toByteArray, bl_append, bl_zeroes, h0]
+  simp [fromBytesBigEndian, fromBytes', fromBytes_zeros]
+
 theorem out_eq (M : ℕ → UInt8) (v : UInt256) :
     (List.range 32).map (fun k => wmem M (bl v.toByteArray) 0 0 32 k) = bl v.toByteArray := by
   apply List.ext_getElem
@@ -100,10 +111,10 @@ theorem out_eq (M : ℕ → UInt8) (v : UInt256) :
   rw [if_pos ⟨by omega, by simp at h1; omega⟩]
   simp [pv, List.getElem?_eq_getElem h2]
 
-theorem input_eq (T Pf Cd H : List UInt8) (pl sl p : ℕ) (hT : T.length = 120) (hPf : Pf.length = pl)
+theorem input_eq (T Pf Cd H : List UInt8) (pl sl p : ℕ) (hT : T.length = 123) (hPf : Pf.length = pl)
     (hH : H.length = 32) :
     (List.range (pl + sl + 32)).map
-        (wmem (wmem (wmem (fun _ => 0) H 0 (pl + sl) 32) Cd p pl sl) (T ++ Pf) 120 0 pl)
+        (wmem (wmem (wmem (fun _ => 0) H 0 (pl + sl) 32) Cd p pl sl) (T ++ Pf) 123 0 pl)
       = Pf ++ slice Cd p sl ++ H := by
   apply List.ext_getElem
   · simp [hPf, hH]; omega
@@ -148,20 +159,22 @@ macro "bnd" : tactic => `(tactic|
   (simp (disch := omega) only [toNat_ofNat_small, toNat_zero]; omega))
 
 set_option maxHeartbeats 4000000 in
-theorem qey (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hb : pl + sl + 32 < 2^16)
+theorem qey (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl : 0 < sl) (hpl0 : 0 < pl)
+    (hb : pl + sl + 32 < 2^16)
     (s : EVM.State) (hc : bl s.executionEnv.code = templateList sl pl ++ bl pfx)
-    (hpc : s.pc = .ofNat 0) (hstk : s.stack = []) (hmem : bl s.memory = [])
+    (hpc : s.pc = .ofNat 0) (hstk : s.stack = []) (hmem : bl s.memory = []) (haw : s.activeWords = ⟨0⟩)
     {f vj r} (h : X f vj s = .ok r) :
     match r with
     | .revert _ _ => entryOk s.executionEnv = ⟨0⟩
-    | .success _ o => entryOk s.executionEnv ≠ ⟨0⟩ ∧
+    | .success s' o => entryOk s.executionEnv ≠ ⟨0⟩ ∧
         ∃ b : Bool, o = (if b then magic else ⟨0⟩).toByteArray ∧
           (b → lenOk s.executionEnv sl ≠ ⟨0⟩ ∧
-            mldsaVerify (precompileInput s.executionEnv sl pfx) = true) := by
+            mldsaVerify (precompileInput s.executionEnv sl pfx) = true) ∧
+          (lenOk s.executionEnv sl ≠ ⟨0⟩ → (b ↔ s'.returnData ≠ .empty)) := by
   generalize hI : s.executionEnv = I at hc ⊢
   have hH : Holds I s 0 [] (fun _ => 0) s.returnData :=
-    ⟨hI, hpc, hstk, fun i => by simp [hmem, pv], by simp [hmem], rfl⟩
-  clear hpc hstk hmem
+    ⟨hI, hpc, hstk, fun i => by simp [hmem, pv], by simp [hmem], by simp [hmem, haw, toNat_zero], rfl⟩
+  clear hpc hstk hmem haw
   run d0 hc; have hH := op_push (by decide) hH hs
   run d5 hc; have hH := op_push0 hH hs
   run d6 hc; have hH := op_calldataload hH hs
@@ -200,8 +213,8 @@ theorem qey (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hb : p
     run d39 hc; have hH := op_push (by decide) hH hs
     run d41 hc; have hH := op_push0 hH hs
     obtain ⟨f, c, g, s', hs, rfl⟩ := halt_run hH (d42 hc) (by decide) h
-    have ho := op_return hH (by decide) hs
-    refine ⟨he, false, ba_ext ?_, by simp⟩
+    have ho := (op_return hH (by decide) hs).1
+    refine ⟨he, false, ba_ext ?_, by simp, fun h => absurd hl h⟩
     rw [ho]
     simp only [Bool.false_eq_true, if_false, bl_zero_toByteArray]
     rfl
@@ -214,49 +227,75 @@ theorem qey (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hb : p
   run (d51 hc hb); have hH := op_push (by decide) hH hs
   run d54 hc; have hH := op_dup2 hH hs
   run (d55 hc hb); have hH := op_push (by decide) hH hs
-  run d58 hc; have hH := op_calldatacopy hH (by bnd) hs
+  run d58 hc; have hH := op_calldatacopy hH (by bnd) (by bnd) hs
   run (d59 hc hb); have hH := op_push (by decide) hH hs
   run d62 hc; have hH := op_push (by decide) hH hs
   run d64 hc; have hH := op_push0 hH hs
-  run d65 hc; have hH := op_codecopy hH (by bnd) hs
+  run d65 hc; have hH := op_codecopy hH (by bnd) (by bnd) hs
   run d66 hc; have hH := op_push (by decide) hH hs
   run d68 hc; have hH := op_push0 hH hs
   run (d69 hc hb); have hH := op_push (by decide) hH hs
   run d72 hc; have hH := op_push0 hH hs
   run d73 hc; have hH := op_push (by decide) hH hs
-  run d91 hc; obtain ⟨gas, hH⟩ := op_gas hH hs
-  run d92 hc
-  obtain ⟨x, o, M, hH, hx⟩ := op_staticcall hH (by decide) rfl rfl rfl (by bnd) hs
-  run d93 hc; have hH := op_push (by decide) hH hs
-  run d95 hc; have hH := op_push0 hH hs
-  run d96 hc; obtain ⟨m, hH⟩ := op_mload hH hs
-  run d97 hc; have hH := op_eq hH hs
-  run d98 hc; have hH := op_push (by decide) hH hs
-  run d100 hc; have hH := op_returndatasize hH hs
-  run d101 hc; have hH := op_eq hH hs
-  run d102 hc; have hH := op_and hH hs
-  run d103 hc; have hH := op_dup2 hH hs
-  run d104 hc; have hH := op_and hH hs
-  run d105 hc; have hH := op_push (by decide) hH hs
-  run d110 hc; have hH := op_push (by decide) hH hs
-  run d112 hc; have hH := op_shl hH hs
-  run d113 hc; have hH := op_mul hH hs
-  run d114 hc; have hH := op_push0 hH hs
-  run d115 hc; have hH := op_mstore hH (by bnd) hs
-  run d116 hc; have hH := op_push (by decide) hH hs
-  run d118 hc; have hH := op_push0 hH hs
-  obtain ⟨f, c, g, s', hs, rfl⟩ := halt_run hH (d119 hc) (by decide) h
-  have ho := op_return hH (by bnd) hs
-  simp (disch := omega) only [toNat_zero, toNat_ofNat_small, Nat.zero_add] at ho hx
+  run d94 hc; obtain ⟨gas, hH⟩ := op_gas hH hs
+  run d95 hc
+  obtain ⟨x, o, M, hH, hx01, hxo, hM⟩ := op_staticcall hH (by decide) rfl rfl rfl (by bnd) (by bnd) hs
+  run d96 hc; have hH := op_push (by decide) hH hs
+  run d98 hc; have hH := op_push0 hH hs
+  run d99 hc; have hH := op_mload hH (by bnd) hs
+  run d100 hc; have hH := op_eq hH hs
+  run d101 hc; have hH := op_push (by decide) hH hs
+  run d103 hc; have hH := op_returndatasize hH hs
+  run d104 hc; have hH := op_eq hH hs
+  run d105 hc; have hH := op_and hH hs
+  run d106 hc; have hH := op_dup2 hH hs
+  run d107 hc; have hH := op_and hH hs
+  run d108 hc; have hH := op_push (by decide) hH hs
+  run d113 hc; have hH := op_push (by decide) hH hs
+  run d115 hc; have hH := op_shl hH hs
+  run d116 hc; have hH := op_mul hH hs
+  run d117 hc; have hH := op_push0 hH hs
+  run d118 hc; have hH := op_mstore hH (by bnd) hs
+  run d119 hc; have hH := op_push (by decide) hH hs
+  run d121 hc; have hH := op_push0 hH hs
+  obtain ⟨f, c, g, s', hs, rfl⟩ := halt_run hH (d122 hc) (by decide) h
+  obtain ⟨ho, hrd⟩ := op_return hH (by bnd) hs
+  simp (disch := omega) only [toNat_zero, toNat_ofNat_small, Nat.zero_add] at ho hxo
   rw [out_eq] at ho
-  obtain ⟨b, hw, hb'⟩ := result_word x m (UInt256.ofNat o.size)
-  refine ⟨he, b, ba_ext (ho.trans (congrArg (fun v => bl v.toByteArray) hw)), fun hb1 => ⟨hl, ?_⟩⟩
-  obtain ⟨hx0, hos⟩ := hb' hb1
-  have ho' := (hx hx0).1
-  rw [hc, input_eq _ _ _ _ _ _ _ (by rfl) hpl (length_toByteArray _)] at ho'
-  change o = mldsaOut (precompileInput I sl pfx) at ho'
-  unfold mldsaOut at ho'
-  split at ho'
-  · assumption
-  · subst ho'
-    exact absurd hos (by decide)
+  rw [hc, input_eq _ _ _ _ _ _ _ (by rfl) hpl (length_toByteArray _)] at hxo
+  change o = (if x = ⟨0⟩ then .empty else mldsaOut (precompileInput I sl pfx)) at hxo
+  obtain ⟨b, hw, hb', hb''⟩ := result_word x
+    (.ofNat (fromBytesBigEndian ((List.range 32).map fun k => M (UInt256.toNat ⟨0⟩ + k))))
+    (UInt256.ofNat o.size)
+  refine ⟨he, b, ba_ext (ho.trans (congrArg (fun v => bl v.toByteArray) hw)), fun hb1 => ⟨hl, ?_⟩, fun _ => ?_⟩
+  · obtain ⟨hx0, hos⟩ := hb' hb1
+    rw [if_neg hx0] at hxo
+    unfold mldsaOut at hxo
+    split at hxo
+    · assumption
+    · subst hxo
+      exact absurd hos (by decide)
+  · rw [hrd]
+    constructor
+    · intro hb1 he0
+      obtain ⟨-, hos⟩ := hb' hb1
+      rw [he0] at hos
+      exact absurd hos (by decide)
+    · intro hne
+      rcases hx01 with hx0 | hx1
+      · rw [if_pos hx0] at hxo; exact absurd hxo hne
+      · have hx0 : x ≠ ⟨0⟩ := by rw [hx1]; decide
+        rw [if_neg hx0] at hxo
+        unfold mldsaOut at hxo
+        split at hxo
+        · have hol : (bl o).length = 32 := by rw [hxo]; exact length_toByteArray _
+          have hmo : (List.range 32).map (fun k => M (UInt256.toNat ⟨0⟩ + k)) = bl o := by
+            apply List.ext_getElem (by simp [hol])
+            intro i h1 h2
+            simp only [List.getElem_map, List.getElem_range, hM, wmem, toNat_zero, Nat.zero_add]
+            rw [if_pos ⟨Nat.zero_le _, by omega⟩]
+            simp [pv, List.getElem?_eq_getElem h2]
+          apply hb'' hx1
+          · rw [size_eq, hol]
+          · rw [hmo, hxo, fromBytes_one_toByteArray]
+        · exact absurd hxo hne
