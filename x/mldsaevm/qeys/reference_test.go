@@ -94,9 +94,7 @@ func qeySolidityDifferentialProp(t require.TestingT, deploy deployFunc) func(*ra
 		qey := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 		ref := deployReference(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 
-		args, err := isValidSignatureABI.Inputs.Pack(hash, s.Sig)
-		require.NoErrorf(t, err, "%T.Inputs.Pack(hash, signature)", isValidSignatureABI)
-		calldata := slices.Concat(isValidSignatureABI.ID, args)
+		calldata := drawEquivalentEncoding(t, hash, s.Sig).calldata()
 		var value uint256.Int
 
 		corruptions := map[string]func(){
@@ -105,11 +103,11 @@ func qeySolidityDifferentialProp(t require.TestingT, deploy deployFunc) func(*ra
 				mldsatest.TamperWith(t, calldata, "calldata")
 			},
 			"overwritten word": func() {
-				i := rapid.IntRange(0, len(args)/32-1).Draw(t, "word index")
+				words := (len(calldata) - 4 + 31) / 32
+				i := rapid.IntRange(0, words-1).Draw(t, "word index")
 				w := uint256.NewInt(rapid.Uint64().Draw(t, "word")).Bytes32()
 				copy(calldata[4+32*i:], w[:])
 			},
-			// TODO(claude): once PR 334 is merged, use its calldata generator to add a gap
 			"truncated": func() {
 				calldata = calldata[:rapid.IntRange(0, len(calldata)-1).Draw(t, "truncate")]
 			},
