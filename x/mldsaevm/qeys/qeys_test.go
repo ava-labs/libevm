@@ -336,6 +336,21 @@ func qeyConstructorProp(t require.TestingT) func(*rapid.T) {
 	}
 }
 
+func TestDegeneratePublicKey(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		params := mldsatest.GenParameters.Draw(t, "parameters")
+		rho := mldsatest.GenHash.Draw(t, "rho")
+		pk, err := mldsatest.ZeroT1PublicKey(params, rho)
+		require.NoErrorf(t, err, "mldsatest.ZeroT1PublicKey(%s, %#x)", params, rho)
+		context := mldsatest.GenContext.Draw(t, "context")
+
+		_, err = InitCode(pk, context, precompileAddr)
+		require.Errorf(t, err, "InitCode(<degenerate %s public key>, ...)", params)
+		_, err = CodeHash(pk, context, precompileAddr)
+		require.Errorf(t, err, "CodeHash(<degenerate %s public key>, ...)", params)
+	})
+}
+
 func TestQeyWrongSelector(t *testing.T) {
 	rapid.Check(t, qeyWrongSelectorProp(t, deployInitCode))
 }

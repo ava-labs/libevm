@@ -44,6 +44,10 @@ var (
 		copy(h[:], rapid.SliceOfN(rapid.Byte(), 32, 32).Draw(t, "hash bytes"))
 		return
 	})
+	// GenContext generates ML-DSA context strings.
+	GenContext = rapid.StringN(0, maxContextLength, maxContextLength)
+	// GenPrivateKeySeed generates seeds for [mldsa.NewPrivateKey].
+	GenPrivateKeySeed = rapid.SliceOfN(rapid.Byte(), mldsa.PrivateKeySize, mldsa.PrivateKeySize)
 )
 
 // ParametersByName returns the supported parameters whose String() is name.
@@ -80,14 +84,11 @@ func (s Signed) Params() mldsa.Parameters {
 	return s.SK.PublicKey().Parameters()
 }
 
-// GenContext generates ML-DSA context strings.
-var GenContext = rapid.StringN(0, maxContextLength, maxContextLength)
-
 // DrawSigned draws a key and signs a message drawn from genMsg.
 func DrawSigned(t *rapid.T, genMsg *rapid.Generator[[]byte]) Signed {
 	params := GenParameters.Draw(t, "parameters")
 	// Fuzzing requires determinism for reproducible coverage.
-	seed := rapid.SliceOfN(rapid.Byte(), mldsa.PrivateKeySize, mldsa.PrivateKeySize).Draw(t, "seed")
+	seed := GenPrivateKeySeed.Draw(t, "seed")
 	sk, err := mldsa.NewPrivateKey(params, seed)
 	require.NoErrorf(t, err, "mldsa.NewPrivateKey(%s, ...)", params)
 

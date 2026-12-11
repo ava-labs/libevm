@@ -46,7 +46,7 @@ Input is a plain concatenation of fixed- and length-prefixed fields; there is no
 | `sig` | `s` | Signature: 2420, 3309, or 4627 |
 | `msg` | remainder | The signed message |
 
-Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty. Malformed input is treated as an invalid signature and the precompile never reverts. Empty output on failure means that calling an address without the precompile fails closed.
+Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty. A public key whose `t1` component is zero is degenerate: FIPS 204 accepts signatures for it that anyone can compute without the private key, so the precompile rejects every signature for such a key (see [`DegeneratePublicKey`](./precompile.go)). Malformed input is treated as an invalid signature and the precompile never reverts. Empty output on failure means that calling an address without the precompile fails closed.
 
 > [!NOTE]
 > Gas pricing is preliminary and the precompile address is yet to be determined.
@@ -55,7 +55,9 @@ Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty
 
 A Qey is written in [SpecOps](https://github.com/arr4n/specops), compiled by `qeys.InitCode()`, and tested against a production EVM implementation.
 
-`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly the ML-DSA signature, made with the Qey's context; any other length is rejected. All other calls revert, as do any call or deployment with non-zero value.
+`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly the ML-DSA signature, made with the Qey's context; any other length is rejected. All other calls revert, as do any call or deployment with non-zero value. `qeys.InitCode()` returns an error for a degenerate public key, because no signature for it can ever be valid.
+
+The init code itself deliberately doesn't check for a degenerate public key, so one deployed by other means is possible. Such a Qey can't be forged, because the precompile rejects every signature for its key; it can only ever return zero. It is therefore no worse than any other address that never returns the magic value, which an attacker can already offer in its place. Checking on-chain would add a loop over up to 2560 bytes of public key to the constructor, for no security benefit. Anyone validating a Qey's address off-chain, with the public key, can check for degeneracy themselves.
 
 > [!NOTE]
 > Safe v1.5.0 calls `isValidSignature(bytes32,bytes)`, which a Qey implements. Safe v1.3.0 and v1.4.1 instead call the legacy `isValidSignature(bytes,bytes)`, which is not (yet) supported.

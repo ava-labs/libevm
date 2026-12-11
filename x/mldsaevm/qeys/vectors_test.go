@@ -29,6 +29,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ava-labs/libevm/x/mldsaevm"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
 )
 
@@ -42,6 +43,9 @@ type hexVector struct {
 	Msg       string
 	Sig       string
 	Valid     bool
+	// Degenerate is whether the vector's source says the public key is
+	// degenerate, as defined by [mldsaevm.DegeneratePublicKey].
+	Degenerate bool
 }
 
 // extraVectors are tested in addition to those from Wycheproof.
@@ -72,6 +76,7 @@ func wycheproofVectors(t *testing.T) []hexVector {
 					Msg    *string
 					Sig    string
 					Result string
+					Flags  []string
 				}
 			}
 		}
@@ -103,14 +108,19 @@ func wycheproofVectors(t *testing.T) []hexVector {
 					t.Fatalf("%s tcId %d: unsupported result %q", file, tc.TcID, tc.Result)
 				}
 
+				// FIPS 204 accepts these signatures but the precompile
+				// deliberately doesn't; see [mldsaevm.DegeneratePublicKey].
+				degenerate := slices.Contains(tc.Flags, "ZeroPublicKey")
+
 				vs = append(vs, hexVector{
-					Name:      fmt.Sprintf("wycheproof/%s/%d", file, tc.TcID),
-					Algorithm: data.Algorithm,
-					PublicKey: g.PublicKey,
-					Ctx:       tc.Ctx,
-					Msg:       *tc.Msg,
-					Sig:       tc.Sig,
-					Valid:     valid,
+					Name:       fmt.Sprintf("wycheproof/%s/%d", file, tc.TcID),
+					Algorithm:  data.Algorithm,
+					PublicKey:  g.PublicKey,
+					Ctx:        tc.Ctx,
+					Msg:        *tc.Msg,
+					Sig:        tc.Sig,
+					Valid:      valid && !degenerate,
+					Degenerate: degenerate,
 				})
 			}
 		}
@@ -140,6 +150,9 @@ func TestVectors(t *testing.T) {
 			msg := unhex("message", hv.Msg)
 			sig := unhex("signature", hv.Sig)
 			require.LessOrEqual(t, len(ctx), maxContextLength, "context length")
+			if pk, err := mldsa.NewPublicKey(params, pub); err == nil { // NOTE err == nil
+				require.Equalf(t, hv.Degenerate, mldsaevm.DegeneratePublicKey(pk), "mldsaevm.DegeneratePublicKey(<%s public key>)", params)
+			}
 
 			t.Run("precompile", func(t *testing.T) {
 				// Built without [mldsaevm.Input], which rejects invalid
@@ -161,6 +174,11 @@ func TestVectors(t *testing.T) {
 				if err != nil {
 					require.Falsef(t, hv.Valid, "mldsa.NewPublicKey(%s, ...) error %v for valid vector", params, err)
 					t.Skipf("Invalid public key can't be used to deploy a Qey: %v", err)
+				}
+				if hv.Degenerate {
+					_, err := InitCode(pk, string(ctx), precompileAddr)
+					require.Errorf(t, err, "InitCode(<degenerate %s public key>, ...)", params)
+					return
 				}
 
 				addr := deployInitCode(t, evm, pk, string(ctx), precompileAddr)

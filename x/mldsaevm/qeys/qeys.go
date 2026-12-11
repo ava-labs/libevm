@@ -39,6 +39,11 @@ const maxContextLength = 255
 // `hash` with the context, otherwise it returns zero. All other calls revert,
 // as do any call or deployment with non-zero value.
 //
+// The public key MUST NOT be degenerate, as defined by
+// [github.com/ava-labs/libevm/x/mldsaevm.DegeneratePublicKey], because the
+// precompile rejects every signature for such keys, so the Qey could never
+// return the magic value.
+//
 // The context MUST NOT be longer than 255 bytes. Any shorter context,
 // including an empty one, is accepted, but a non-empty context unique to Qeys
 // is RECOMMENDED so that signatures over 32-byte messages for other purposes

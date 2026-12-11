@@ -17,6 +17,7 @@
 package mldsaevm_test
 
 import (
+	"crypto/mldsa"
 	"slices"
 	"testing"
 
@@ -92,6 +93,22 @@ func precompileProp(testing.TB) func(*rapid.T) {
 				extra := rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "message suffix")
 				bad = append(bad, extra...)
 			},
+			"zero-t1 public key": func() {
+				rho := mldsatest.GenHash.Draw(t, "rho")
+				pk, err := mldsatest.ZeroT1PublicKey(s.Params(), rho)
+				require.NoErrorf(t, err, "mldsatest.ZeroT1PublicKey(%q, %#x)", s.Params(), rho)
+				copy(bad[offsets.pub:], pk.Bytes())
+
+				sig, err := mldsatest.ForgeZeroT1Sig(pk, s.Context, s.Msg)
+				require.NoError(t, err, "mldsatest.ForgeZeroT1Sig(...)")
+				copy(bad[offsets.sig:], sig)
+
+				// Without the precompile's own check, the forgery would be valid.
+				require.NoErrorf(
+					t, mldsa.Verify(pk, s.Msg, sig, &mldsa.Options{Context: s.Context}),
+					"mldsa.Verify(<degenerate public key>, <forged signature over same contents>)",
+				)
+			},
 		}
 		if len(s.Context) > 0 {
 			corruptions["tampered context"] = func() {
@@ -114,5 +131,27 @@ func precompileProp(testing.TB) func(*rapid.T) {
 func TestRequiredGasWithoutParameters(t *testing.T) {
 	for _, input := range [][]byte{nil, {0}, {45}} {
 		require.Equalf(t, uint64(6_000), Precompile{}.RequiredGas(input), "%T.RequiredGas(%#x)", Precompile{}, input)
+	}
+}
+
+func TestDegeneratePublicKey(t *testing.T) {
+	rapid.Check(t, propDegeneratePublicKey(t))
+}
+
+func FuzzDegeneratePublicKey(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(propDegeneratePublicKey(f)))
+}
+
+func propDegeneratePublicKey(tb testing.TB) func(*rapid.T) {
+	return func(t *rapid.T) {
+		params := mldsatest.GenParameters.Draw(t, "parameter set")
+		rho := mldsatest.GenHash.Draw(t, "rho")
+		pk, err := mldsatest.ZeroT1PublicKey(params, rho)
+		require.NoErrorf(t, err, "mldsatest.ZeroT1PublicKey(%q, %#x)", params.String(), rho)
+		require.True(t, DegeneratePublicKey(pk), "DegeneratePublicKey(<degenerate>)")
+
+		sk, err := mldsa.NewPrivateKey(params, mldsatest.GenPrivateKeySeed.Draw(t, "seed for valid private key"))
+		require.NoErrorf(t, err, "mldsa.NewPrivateKey(%q)", params.String())
+		require.False(t, DegeneratePublicKey(sk.PublicKey()), "DegeneratePublicKey(<valid>)")
 	}
 }

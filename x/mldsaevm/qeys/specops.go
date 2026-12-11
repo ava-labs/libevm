@@ -18,6 +18,7 @@ package qeys
 
 import (
 	"crypto/mldsa"
+	"errors"
 	"fmt"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -26,6 +27,7 @@ import (
 	"github.com/arr4n/specops/stack"
 
 	"github.com/arr4n/specops/mut"
+	"github.com/ava-labs/libevm/x/mldsaevm"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 )
 
@@ -36,6 +38,9 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 	keyType, ok := paramset.Selector(params)
 	if !ok {
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
+	}
+	if mldsaevm.DegeneratePublicKey(pk) {
+		return nil, errors.New("degenerate public key (zero t1)")
 	}
 	if n := len(context); n > maxContextLength {
 		return nil, fmt.Errorf("context of length %d exceeds FIPS 204 maximum of %d", n, maxContextLength)
@@ -186,6 +191,8 @@ func initCode(runtime []byte) Code {
 	)
 	n := len(runtime)
 
+	// Degenerate public keys are deliberately not rejected here; see the
+	// README for the rationale.
 	return Code{
 		Fn(JUMPI,
 			PUSH(deploy),
