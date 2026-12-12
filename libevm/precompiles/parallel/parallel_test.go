@@ -113,7 +113,7 @@ func (r *recorder) Prefetch(sdb libevm.StateReader, tx IndexedTx, cd commonData)
 	}
 }
 
-func (r *recorder) Process(sdb libevm.StateReader, tx IndexedTx, cd commonData, data prefetched) recorded {
+func (r *recorder) Process(sdb vm.StateDB, tx IndexedTx, cd commonData, data prefetched) recorded {
 	if diff := cmp.Diff(cd, data.common); diff != "" {
 		r.tb.Errorf("Mismatched CommonData propagation to Handler methods; diff (-Process, +Prefetch):\n%s", diff)
 	}
@@ -383,7 +383,7 @@ type noopHandler struct{}
 func (noopHandler) BeforeBlock(libevm.StateReader, *types.Header) int     { return 0 }
 func (noopHandler) Schedule(IndexedTx, int) (Schedule, bool)              { return Schedule{}, false }
 func (noopHandler) Prefetch(libevm.StateReader, IndexedTx, int) int       { return 0 }
-func (noopHandler) Process(libevm.StateReader, IndexedTx, int, int) int   { return 0 }
+func (noopHandler) Process(vm.StateDB, IndexedTx, int, int) int           { return 0 }
 func (noopHandler) PostProcess(int, Results[int]) int                     { return 0 }
 func (noopHandler) AfterBlock(StateDB, int, *types.Block, types.Receipts) {}
 
@@ -399,7 +399,7 @@ func (o *ordered) Schedule(tx IndexedTx, _ int) (Schedule, bool) {
 	return Schedule{Priority: o.priorityOf(tx)}, true
 }
 
-func (o *ordered) Process(_ libevm.StateReader, tx IndexedTx, _, _ int) int {
+func (o *ordered) Process(_ vm.StateDB, tx IndexedTx, _, _ int) int {
 	// Sleeping longer for high-priority txs demonstrates that
 	// [Results.PriorityOrder] is not the same as [Results.ProcessOrder].
 	time.Sleep(time.Duration(o.priorityOf(tx)) * 5 * time.Millisecond) //nolint:gosec // Known to not overflow

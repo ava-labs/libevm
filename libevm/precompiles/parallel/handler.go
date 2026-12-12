@@ -94,7 +94,7 @@ type Handler[CommonData, Data, Result, Aggregated any] interface {
 	// precompile will block until Process() returns. While this guarantees the
 	// availability of pre-processed results, it is also the hot path for EVM
 	// transactions.
-	Process(libevm.StateReader, IndexedTx, CommonData, Data) Result
+	Process(vm.StateDB, IndexedTx, CommonData, Data) Result
 	// PostProcess is called concurrently with all calls to Process(). It allows
 	// for online aggregation of results into a format ready for writing to
 	// state.
@@ -247,11 +247,16 @@ func (w *wrapper[CD, D, R, A]) prefetch(sdb libevm.StateReader, job *prefetch) {
 	w.data[job.tx.Index].Put(w.Prefetch(sdb, job.tx, w.common.Peek()))
 }
 
-func (w *wrapper[CD, D, R, A]) process(sdb libevm.StateReader, job *process) {
+func (w *wrapper[CD, D, R, A]) process(sdb vm.StateDB, job *process) {
 	defer w.txsBeingProcessed.Done()
 
 	idx := job.tx.Index
-	val := w.Process(sdb, job.tx, w.common.Peek(), w.data[idx].Take())
+
+	val := func() R {
+		snapShot := sdb.Snapshot()
+		defer sdb.RevertToSnapshot(snapShot)
+		return w.Process(sdb, job.tx, w.common.Peek(), w.data[idx].Take())
+	}()
 	r := result[R]{
 		tx:  job.tx,
 		val: &val,
