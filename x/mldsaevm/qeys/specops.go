@@ -27,11 +27,11 @@ import (
 	"github.com/arr4n/specops/stack"
 
 	"github.com/arr4n/specops/mut"
+	"github.com/ava-labs/libevm/x/mldsaevm"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
-	"github.com/ava-labs/libevm/x/mldsaevm/weak"
 )
 
-var errWeakPublicKey = errors.New("weak public key")
+var errZeroPublicKey = errors.New("zero public key (t1 = 0)")
 
 // runtimeCode returns the runtime code, which ends with v || pk || c ||
 // context, the prefix of the precompile input.
@@ -41,8 +41,8 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 	if !ok {
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
 	}
-	if weak.PublicKey(pk) {
-		return nil, errWeakPublicKey
+	if mldsaevm.ZeroPublicKey(pk) {
+		return nil, errZeroPublicKey
 	}
 	if n := len(context); n > maxContextLength {
 		return nil, fmt.Errorf("context of length %d exceeds FIPS 204 maximum of %d", n, maxContextLength)
@@ -193,7 +193,7 @@ func initCode(runtime []byte) Code {
 	)
 	n := len(runtime)
 
-	// Weak public keys are deliberately not rejected here; see the README for
+	// Zero public keys are deliberately not rejected here; see the README for
 	// the rationale.
 	return Code{
 		Fn(JUMPI,

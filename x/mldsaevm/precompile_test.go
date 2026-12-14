@@ -17,6 +17,7 @@
 package mldsaevm_test
 
 import (
+	"crypto/mldsa"
 	"slices"
 	"testing"
 
@@ -91,6 +92,22 @@ func precompileProp(testing.TB) func(*rapid.T) {
 			"message suffix": func() {
 				extra := rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "message suffix")
 				bad = append(bad, extra...)
+			},
+			"zero-t1 public key": func() {
+				rho := mldsatest.GenHash.Draw(t, "rho")
+				pk, err := mldsatest.ZeroT1PublicKey(s.Params(), rho)
+				require.NoErrorf(t, err, "mldsatest.ZeroT1PublicKey(%q, %#x)", s.Params(), rho)
+				copy(bad[offsets.pub:], pk.Bytes())
+
+				sig, err := mldsatest.ForgeZeroT1Sig(pk, s.Context, s.Msg)
+				require.NoError(t, err, "mldsatest.ForgeZeroT1Sig(...)")
+				copy(bad[offsets.sig:], sig)
+
+				// Without the precompile's own check, the forgery would be valid.
+				require.NoErrorf(
+					t, mldsa.Verify(pk, s.Msg, sig, &mldsa.Options{Context: s.Context}),
+					"mldsa.Verify(<zero public key>, <forged signature over same contents>)",
+				)
 			},
 		}
 		if len(s.Context) > 0 {

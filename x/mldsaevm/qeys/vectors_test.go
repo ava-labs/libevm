@@ -29,8 +29,8 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ava-labs/libevm/x/mldsaevm"
 	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
-	"github.com/ava-labs/libevm/x/mldsaevm/weak"
 )
 
 // A hexVector is an ML-DSA signature-verification test vector with
@@ -44,7 +44,7 @@ type hexVector struct {
 	Sig       string
 	Valid     bool
 	// ZeroPublicKey is whether the vector's source says that the public key's
-	// t1 is zero, which makes it weak.
+	// t1 is zero, so the precompile deliberately rejects it.
 	ZeroPublicKey bool
 }
 
@@ -108,6 +108,8 @@ func wycheproofVectors(t *testing.T) []hexVector {
 					t.Fatalf("%s tcId %d: unsupported result %q", file, tc.TcID, tc.Result)
 				}
 
+				// FIPS 204 accepts these signatures but the precompile
+				// deliberately doesn't; see [mldsaevm.ZeroPublicKey].
 				zeroPK := slices.Contains(tc.Flags, "ZeroPublicKey")
 
 				vs = append(vs, hexVector{
@@ -117,7 +119,7 @@ func wycheproofVectors(t *testing.T) []hexVector {
 					Ctx:           tc.Ctx,
 					Msg:           *tc.Msg,
 					Sig:           tc.Sig,
-					Valid:         valid,
+					Valid:         valid && !zeroPK,
 					ZeroPublicKey: zeroPK,
 				})
 			}
@@ -149,9 +151,7 @@ func TestVectors(t *testing.T) {
 			sig := unhex("signature", hv.Sig)
 			require.LessOrEqual(t, len(ctx), maxContextLength, "context length")
 			if pk, err := mldsa.NewPublicKey(params, pub); err == nil { // NOTE err == nil
-				if hv.ZeroPublicKey {
-					require.Truef(t, weak.PublicKey(pk), "weak.PublicKey(<zero %s public key>)", params)
-				}
+				require.Equalf(t, hv.ZeroPublicKey, mldsaevm.ZeroPublicKey(pk), "mldsaevm.ZeroPublicKey(<%s public key>)", params)
 			}
 
 			t.Run("precompile", func(t *testing.T) {
@@ -175,9 +175,9 @@ func TestVectors(t *testing.T) {
 					require.Falsef(t, hv.Valid, "mldsa.NewPublicKey(%s, ...) error %v for valid vector", params, err)
 					t.Skipf("Invalid public key can't be used to deploy a Qey: %v", err)
 				}
-				if weak.PublicKey(pk) {
+				if hv.ZeroPublicKey {
 					_, err := InitCode(pk, string(ctx), precompileAddr)
-					require.Errorf(t, err, "InitCode(<weak %s public key>, ...)", params)
+					require.ErrorIsf(t, err, errZeroPublicKey, "InitCode(<zero %s public key>, ...)", params)
 					return
 				}
 

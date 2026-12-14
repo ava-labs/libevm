@@ -42,11 +42,11 @@ const maxContextLength = 255
 //   - all remaining bytes: the message.
 //
 // If the signature is valid, Run returns a 32-byte word equal to 1, otherwise
-// it returns empty output. Verification is exactly that of FIPS 204, so weak
-// public keys, for which anyone can compute a valid signature, are not
-// rejected; see the README for the rationale. Malformed input is treated as
-// an invalid signature and no error is ever returned. Empty output on failure means that a call to
-// an address without the precompile fails closed.
+// it returns empty output. Verification is that of FIPS 204 except that no
+// signature is valid for a public key for which [ZeroPublicKey] returns true.
+// Malformed input is treated as an invalid signature and no error is ever
+// returned. Empty output on failure means that a call to an address without
+// the precompile fails closed.
 //
 // See [Input] for building input.
 type Precompile struct{}
@@ -131,10 +131,27 @@ func verify(input []byte) bool {
 	context, sig, msg := string(input[:c]), input[c:c+s], input[c+s:]
 
 	pk, err := mldsa.NewPublicKey(params, pub)
-	if err != nil {
+	if err != nil || ZeroPublicKey(pk) {
 		return false
 	}
 	return mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context}) == nil
+}
+
+// ZeroPublicKey reports whether pk's t1 component is zero, i.e. whether every
+// byte of its encoding after the 32-byte seed, rho, is zero.
+//
+// FIPS 204 accepts, for any such key, a signature that anyone can compute
+// without the private key. Such a key is unlikely to be chosen deliberately
+// but is what a failure to initialise a public key, e.g. in storage or in a
+// Qey, results in, so [Precompile] rejects every signature for it. Other keys
+// that allow keyless forgery are deliberately not detected; see the README.
+func ZeroPublicKey(pk *mldsa.PublicKey) bool {
+	for _, b := range pk.Bytes()[32:] {
+		if b != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // Input returns input for [Precompile] that verifies sig as a
