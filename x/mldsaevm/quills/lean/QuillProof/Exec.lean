@@ -1,8 +1,8 @@
-import QeyProof.Template
-import QeyProof.Bytes
-open EvmYul EVM QeyProof
+import QuillProof.Template
+import QuillProof.Bytes
+open EvmYul EVM QuillProof
 
-namespace QeyProof
+namespace QuillProof
 
 /-- `X`'s exceptional-halting check `Z`, without `do`-notation join points. -/
 def Zc (vj : Array UInt256) (w : Operation .EVM) (s : EVM.State) :
@@ -106,4 +106,4 @@ theorem X_halt {f vj s r w arg} (hdec : decode s.executionEnv.code s.pc = some (
     simp only [hw, if_true] at h
     split at h <;> (cases h; simp_all)
 
-end QeyProof
+end QuillProof

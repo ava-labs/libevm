@@ -3,9 +3,9 @@ pragma solidity 0.8.39;
 
 import "./ERC1271.sol";
 
-// QeyReference is a Solidity equivalent of a Qey, used as a differential-
+// QuillReference is a Solidity equivalent of a Quill, used as a differential-
 // testing oracle so it MUST remain obviously correct.
-contract QeyReference is ERC1271 {
+contract QuillReference is ERC1271 {
     bytes private prefix; // v || pk || c || context
     uint256 private immutable sigLength;
     address private immutable precompile;

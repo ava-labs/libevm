@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package qeys
+package quills
 
 import (
 	"crypto/mldsa"
@@ -64,14 +64,14 @@ func TestMutations(t *testing.T) {
 	results := muttest.Test(t, ref, func(t muttest.TB, m muttest.Mutant) {
 		// Ordered from cheapest to most expensive for faster killing.
 		deploy := deployMutant(m)
-		testQeyMissingPrecompile(t, deploy)
-		testQeyMisbehavingPrecompile(t, deploy)
-		rapid.Check(t, qeyWrongSelectorProp(t, deploy))
-		rapid.Check(t, qeyNonZeroValueProp(t, deploy))
-		rapid.Check(t, qeyProp(t, deploy))
-		rapid.Check(t, qeyTrailingBytesProp(t, deploy))
-		rapid.Check(t, qeySolidityDifferentialProp(t, deploy))
-		rapid.Check(t, qeyABIEncodingsProp(t, deploy))
+		testQuillMissingPrecompile(t, deploy)
+		testQuillMisbehavingPrecompile(t, deploy)
+		rapid.Check(t, quillWrongSelectorProp(t, deploy))
+		rapid.Check(t, quillNonZeroValueProp(t, deploy))
+		rapid.Check(t, quillProp(t, deploy))
+		rapid.Check(t, quillTrailingBytesProp(t, deploy))
+		rapid.Check(t, quillSolidityDifferentialProp(t, deploy))
+		rapid.Check(t, quillABIEncodingsProp(t, deploy))
 	})
 
 	counts := make(map[muttest.Status]int)

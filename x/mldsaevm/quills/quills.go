@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package qeys
+package quills
 
 import (
 	"crypto/mldsa"
@@ -28,11 +28,11 @@ import (
 // defined by FIPS 204.
 const maxContextLength = 255
 
-// InitCode returns the init code of a Qey that verifies ML-DSA signatures by
+// InitCode returns the init code of a Quill that verifies ML-DSA signatures by
 // pk, with the context string, by calling the
 // [github.com/ava-labs/libevm/x/mldsaevm.Precompile] at the specified address.
-// The public key and context are stored in the Qey's own code, coupling the
-// Qey's address to both.
+// The public key and context are stored in the Quill's own code, coupling the
+// Quill's address to both.
 //
 // `isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271
 // magic value if `signature`, as returned by [Signature], is valid over
@@ -45,9 +45,9 @@ const maxContextLength = 255
 // other keys that allow keyless forgery are not detected.
 //
 // The context MUST NOT be longer than 255 bytes. Any shorter context,
-// including an empty one, is accepted, but a non-empty context unique to Qeys
+// including an empty one, is accepted, but a non-empty context unique to Quills
 // is RECOMMENDED so that signatures over 32-byte messages for other purposes
-// can't be used with a Qey.
+// can't be used with a Quill.
 func InitCode(pk *mldsa.PublicKey, context string, precompile common.Address) ([]byte, error) {
 	rt, err := runtimeCode(pk, context, precompile)
 	if err != nil {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Lean proof of the Qey runtime code against a patched EVMYulLean,
+# Builds the Lean proof of the Quill runtime code against a patched EVMYulLean,
 # then checks that it depends on no axioms beyond Lean's standard three.
 #
 # Usage: ./build.sh [work-dir]   (default: .build next to this script)
@@ -19,13 +19,13 @@ cd "${work}"
 git fetch --quiet origin "${EVMYULLEAN_COMMIT}" 2>/dev/null || true
 git checkout --quiet --force "${EVMYULLEAN_COMMIT}"
 git apply "${here}/evmyullean.patch"
-rm -rf QeyProof QeyProof.lean
-cp -r "${here}/QeyProof" "${here}/QeyProof.lean" .
+rm -rf QuillProof QuillProof.lean
+cp -r "${here}/QuillProof" "${here}/QuillProof.lean" .
 
 # Mathlib's prebuilt cache; if unavailable, Mathlib is built from source.
 lake exe cache get || true
-lake build QeyProof
+lake build QuillProof
 
-axioms="$(echo $'import QeyProof\n#print axioms QeyProof.qey' | lake env lean --stdin)"
+axioms="$(echo $'import QuillProof\n#print axioms QuillProof.quill' | lake env lean --stdin)"
 echo "${axioms}"
-[ "${axioms}" = "'QeyProof.qey' depends on axioms: [propext, Classical.choice, Quot.sound]" ]
+[ "${axioms}" = "'QuillProof.quill' depends on axioms: [propext, Classical.choice, Quot.sound]" ]

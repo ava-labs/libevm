@@ -143,7 +143,7 @@ func verify(input []byte) bool {
 // FIPS 204 accepts, for any such key, a signature that anyone can compute
 // without the private key. Such a key is unlikely to be chosen deliberately
 // but is what a failure to initialise a public key, e.g. in storage or in a
-// Qey, results in, so [Precompile] rejects every signature for it. Other keys
+// Quill, results in, so [Precompile] rejects every signature for it. Other keys
 // that allow keyless forgery are deliberately not detected; see the README.
 func ZeroPublicKey(pk *mldsa.PublicKey) bool {
 	for _, b := range pk.Bytes()[32:] {

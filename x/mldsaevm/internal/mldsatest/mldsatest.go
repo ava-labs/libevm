@@ -157,9 +157,9 @@ func MagicWord() []byte {
 	}
 }
 
-// QeyRejectionReturnData returns the same data as would be propagated by
-// a [vm.EVM] when a Qey rejects a signature.
-func QeyRejectionReturnData() []byte {
+// QuillRejectionReturnData returns the same data as would be propagated by
+// a [vm.EVM] when a Quill rejects a signature.
+func QuillRejectionReturnData() []byte {
 	return make([]byte, 32)
 }
 
@@ -183,9 +183,9 @@ func RequirePrecompileAcceptSig(t require.TestingT, got []byte, err error, msg s
 	requireResult(t, got, []byte{31: 1}, err, nil, msg, args...)
 }
 
-// RequireQeyAcceptSig fails t unless got and err are the result of a Qey
+// RequireQuillAcceptSig fails t unless got and err are the result of a Quill
 // accepting a signature: [MagicWord] and a nil error.
-func RequireQeyAcceptSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
+func RequireQuillAcceptSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
 	if t, ok := helper(t); ok {
 		t.Helper()
 	}
@@ -201,13 +201,13 @@ func RequirePrecompileRejectSig(t require.TestingT, got []byte, err error, msg s
 	requireResult(t, got, nil, err, nil, msg, args...)
 }
 
-// RequireQeyRejectSig fails t unless got and err are the result of a Qey
+// RequireQuillRejectSig fails t unless got and err are the result of a Quill
 // rejecting a signature: a zero word and a nil error.
-func RequireQeyRejectSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
+func RequireQuillRejectSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
 	if t, ok := helper(t); ok {
 		t.Helper()
 	}
-	requireResult(t, got, QeyRejectionReturnData(), err, nil, msg, args...)
+	requireResult(t, got, QuillRejectionReturnData(), err, nil, msg, args...)
 }
 
 // RequireRevertEmpty fails t unless got and err are the result of a revert

@@ -1,6 +1,6 @@
-# Lean proof of the Qey runtime code
+# Lean proof of the Quill runtime code
 
-A machine-checked proof, against Nethermind's [EVMYulLean](https://github.com/NethermindEth/EVMYulLean) model of the EVM, that the Qey runtime bytecode behaves as an ERC-1271 verifier tied to its ML-DSA public key.
+A machine-checked proof, against Nethermind's [EVMYulLean](https://github.com/NethermindEth/EVMYulLean) model of the EVM, that the Quill runtime bytecode behaves as an ERC-1271 verifier tied to its ML-DSA public key.
 
 The proof is of the bytecode itself, not of the SpecOps source: EVMYulLean's interpreter executes the 123-byte template followed by the appended prefix.
 
@@ -11,7 +11,7 @@ If the following hold then the guarantees below hold.
 1. The Lean 4 kernel is sound. The main theorem uses only Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`); `build.sh` checks this.
 2. EVMYulLean, at the pinned commit, is a faithful model of the EVM.
 3. [`evmyullean.patch`](./evmyullean.patch) faithfully models the ML-DSA precompile (see [Modelling](#modelling)).
-4. The template in [`Template.lean`](./QeyProof/Template.lean) equals the SpecOps output (see [Not proven](#not-proven)).
+4. The template in [`Template.lean`](./QuillProof/Template.lean) equals the SpecOps output (see [Not proven](#not-proven)).
 
 ## Theorem
 
@@ -41,7 +41,7 @@ Let $D$ be the calldata, read with zero padding past its end, $D[i, n]$ the $n$ 
 
 $W(4)$ is the `hash` argument of `isValidSignature(bytes32 hash, bytes signature)`, and $\mathit{sigPos}$ and $W(\mathit{sigPos} - 32)$ are the ABI offset of, and length prefix of, `signature`.
 
-### Statement (`QeyProof.qey`)
+### Statement (`QuillProof.quill`)
 
 If execution ends without an exceptional halt, then exactly one of the following holds.
 
@@ -58,7 +58,7 @@ b &\implies \mathit{lenOk} \land V(\mathit{input}) \\
 
 $R$ is the precompile call's return data, which RETURN leaves unchanged.
 
-### Precompile call (`QeyProof.call_mldsa`)
+### Precompile call (`QuillProof.call_mldsa`)
 
 For a `STATICCALL` to the precompile that returns status $x$:
 
@@ -83,7 +83,7 @@ x = 0 &\implies \mathit{depth} \geq 1024 \lor g_\text{forwarded} < \mathit{gas}(
 1. $V$ is `opaque`: the proof holds for every function $V$, so it needs no model of ML-DSA. It therefore covers the precompile's rejection of zero public keys, or any other change to $V$.
 2. $\mathit{gas}$ is libevm's `RequiredGas` formula: a per-parameter-set base plus a per-32-byte-word charge on the message, with the ML-DSA-44 base for malformed input. The coefficients are `opaque`, so the proof holds for any values.
 3. The precompile is at the placeholder address `0x1111…11` (20 bytes). The real address is set at fork activation; changing it changes only the `PUSH20` immediate.
-4. The patch also makes `ffi.ByteArray.zeroes` a definition, splits precompile dispatch out of `Θ` and adds three `UInt256` byte lemmas. Every change is marked `QEY-PROOF FORK`.
+4. The patch also makes `ffi.ByteArray.zeroes` a definition, splits precompile dispatch out of `Θ` and adds three `UInt256` byte lemmas. Every change is marked `QUILL-PROOF FORK`.
 
 ## Not proven
 
@@ -96,13 +96,13 @@ x = 0 &\implies \mathit{depth} \geq 1024 \lor g_\text{forwarded} < \mathit{gas}(
 
 | File | Contents |
 |---|---|
-| [`QeyProof/Template.lean`](./QeyProof/Template.lean) | The runtime template as a function of $\ell_s, \ell_p$. |
-| [`QeyProof/Decode.lean`](./QeyProof/Decode.lean) | One generated lemma per instruction offset: what the interpreter decodes there. |
-| [`QeyProof/Bytes.lean`](./QeyProof/Bytes.lean) | `ByteArray` as `List UInt8`. |
-| [`QeyProof/Ops.lean`](./QeyProof/Ops.lean) | The invariant `Holds` and the effect of each instruction on it. |
-| [`QeyProof/Call.lean`](./QeyProof/Call.lean) | The precompile call (`call_mldsa`, `op_staticcall`). |
-| [`QeyProof/Exec.lean`](./QeyProof/Exec.lean) | The interpreter loop `X` restated for stepping, including its exceptional-halt checks. |
-| [`QeyProof/Main.lean`](./QeyProof/Main.lean) | Definitions above and the theorem `qey`. |
+| [`QuillProof/Template.lean`](./QuillProof/Template.lean) | The runtime template as a function of $\ell_s, \ell_p$. |
+| [`QuillProof/Decode.lean`](./QuillProof/Decode.lean) | One generated lemma per instruction offset: what the interpreter decodes there. |
+| [`QuillProof/Bytes.lean`](./QuillProof/Bytes.lean) | `ByteArray` as `List UInt8`. |
+| [`QuillProof/Ops.lean`](./QuillProof/Ops.lean) | The invariant `Holds` and the effect of each instruction on it. |
+| [`QuillProof/Call.lean`](./QuillProof/Call.lean) | The precompile call (`call_mldsa`, `op_staticcall`). |
+| [`QuillProof/Exec.lean`](./QuillProof/Exec.lean) | The interpreter loop `X` restated for stepping, including its exceptional-halt checks. |
+| [`QuillProof/Main.lean`](./QuillProof/Main.lean) | Definitions above and the theorem `quill`. |
 | [`evmyullean.patch`](./evmyullean.patch) | Changes to EVMYulLean. |
 
 ## Building
@@ -111,4 +111,4 @@ x = 0 &\implies \mathit{depth} \geq 1024 \lor g_\text{forwarded} < \mathit{gas}(
 ./build.sh [work-dir]
 ```
 
-Clones EVMYulLean at the pinned commit into `work-dir` (default `.build`), applies the patch, builds the proof and checks the axioms of `QeyProof.qey`. Requires the Lean toolchain named in EVMYulLean's `lean-toolchain`.
+Clones EVMYulLean at the pinned commit into `work-dir` (default `.build`), applies the patch, builds the proof and checks the axioms of `QuillProof.quill`. Requires the Lean toolchain named in EVMYulLean's `lean-toolchain`.

@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package qeys
+package quills
 
 import (
 	"bytes"
@@ -104,23 +104,23 @@ func abiDecode(calldata []byte) (hash common.Hash, sig []byte, ok bool) {
 	return args[0].([32]byte), args[1].([]byte), true
 }
 
-// TestQeyABIEncodings demonstrates that a Qey reads the signature from wherever
+// TestQuillABIEncodings demonstrates that a Quill reads the signature from wherever
 // its ABI encoding places it, not only from where the standard encoding does.
-// It also demonstrates that a Qey rejects calldata from which the ABI decoder
+// It also demonstrates that a Quill rejects calldata from which the ABI decoder
 // doesn't recover the signature, with one exception: CALLDATACOPY pads
 // calldata with zeros, so a signature missing only trailing zero bytes is seen
 // in full. Although Solidity's decoder would reject this, it can't be used to
 // forge a signature, so it isn't a security risk and a CALLDATASIZE check
 // would waste gas.
-func TestQeyABIEncodings(t *testing.T) {
-	rapid.Check(t, qeyABIEncodingsProp(t, deployInitCode))
+func TestQuillABIEncodings(t *testing.T) {
+	rapid.Check(t, quillABIEncodingsProp(t, deployInitCode))
 }
 
-func FuzzQeyABIEncodings(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(qeyABIEncodingsProp(f, deployInitCode)))
+func FuzzQuillABIEncodings(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(quillABIEncodingsProp(f, deployInitCode)))
 }
 
-func qeyABIEncodingsProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
+func quillABIEncodingsProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -141,7 +141,7 @@ func qeyABIEncodingsProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		}
 
 		got, _, err := evm.StaticCall(caller, addr, calldata, 30e6)
-		mldsatest.RequireQeyAcceptSig(t, got, err, "isValidSignature(<equivalent encoding>)")
+		mldsatest.RequireQuillAcceptSig(t, got, err, "isValidSignature(<equivalent encoding>)")
 
 		argsLen := uint64(len(calldata) - len(isValidSignatureABI.ID))
 		sigLen := len(s.Sig)
@@ -181,7 +181,7 @@ func qeyABIEncodingsProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 				full := enc.calldata()
 				// CALLDATACOPY pads calldata with zeros, so removing only zero
 				// bytes from the end of the signature would leave the
-				// signature unchanged, as seen by the Qey. At least one
+				// signature unchanged, as seen by the Quill. At least one
 				// non-zero byte of the signature is therefore removed.
 				last := enc.sigPos() + sigLen - 1
 				for last >= enc.sigPos() && full[last] == 0 {
@@ -204,6 +204,6 @@ func qeyABIEncodingsProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		}
 
 		got, _, err = evm.StaticCall(caller, addr, calldata, 30e6)
-		mldsatest.RequireQeyRejectSig(t, got, err, "isValidSignature(<%s>)", unhappy)
+		mldsatest.RequireQuillRejectSig(t, got, err, "isValidSignature(<%s>)", unhappy)
 	}
 }

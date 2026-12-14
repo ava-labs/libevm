@@ -1,13 +1,13 @@
 import EvmYul.EVM.Semantics
 
 /-!
-# Qey runtime code
+# Quill runtime code
 
-The runtime code of a Qey is `template sigLen prefixLen ++ inputPrefix`, where
+The runtime code of a Quill is `template sigLen prefixLen ++ inputPrefix`, where
 `inputPrefix = v ‖ pk ‖ c ‖ context` and `prefixLen = inputPrefix.size`.
 -/
 
-namespace QeyProof
+namespace QuillProof
 
 open EvmYul
 
@@ -47,4 +47,4 @@ def templateList (sigLen prefixLen : ℕ) : List UInt8 :=
 
 example : (templateList 2420 1314).length = templateLen := rfl
 
-end QeyProof
+end QuillProof

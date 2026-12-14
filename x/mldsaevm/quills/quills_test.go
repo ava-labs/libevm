@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package qeys
+package quills
 
 import (
 	"bytes"
@@ -127,7 +127,7 @@ type tb interface {
 	Helper()
 }
 
-// A deployFunc deploys a Qey's runtime code, returning its address. Tests of
+// A deployFunc deploys a Quill's runtime code, returning its address. Tests of
 // runtime behaviour accept a deployFunc so they can be reused for mutation
 // testing.
 type deployFunc func(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, context string, precompile common.Address) common.Address
@@ -170,15 +170,15 @@ func isValidSignature(t require.TestingT, evm *vm.EVM, contract common.Address, 
 	return ret, gas - left, err
 }
 
-func TestQeyDeployedCode(t *testing.T) {
-	rapid.Check(t, qeyDeployedCodeProp(t))
+func TestQuillDeployedCode(t *testing.T) {
+	rapid.Check(t, quillDeployedCodeProp(t))
 }
 
-func FuzzQeyDeployedCode(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(qeyDeployedCodeProp(f)))
+func FuzzQuillDeployedCode(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(quillDeployedCodeProp(f)))
 }
 
-func qeyDeployedCodeProp(t require.TestingT) func(*rapid.T) {
+func quillDeployedCodeProp(t require.TestingT) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -200,15 +200,15 @@ func qeyDeployedCodeProp(t require.TestingT) func(*rapid.T) {
 	}
 }
 
-func TestQey(t *testing.T) {
-	rapid.Check(t, qeyProp(t, deployInitCode))
+func TestQuill(t *testing.T) {
+	rapid.Check(t, quillProp(t, deployInitCode))
 }
 
-func FuzzQey(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(qeyProp(f, deployInitCode)))
+func FuzzQuill(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(quillProp(f, deployInitCode)))
 }
 
-func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
+func quillProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -219,7 +219,7 @@ func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		addr := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 
 		got, gas, err := isValidSignature(t, evm, addr, hash, s.Sig)
-		mldsatest.RequireQeyAcceptSig(t, got, err, "isValidSignature(<valid signature>)")
+		mldsatest.RequireQuillAcceptSig(t, got, err, "isValidSignature(<valid signature>)")
 		t.Logf("%s isValidSignature() gas: %d", s.Params(), gas)
 
 		corruptions := map[string]func(){
@@ -229,7 +229,7 @@ func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 			"tampered signature": func() {
 				mldsatest.TamperWith(t, s.Sig, "signature")
 			},
-			"Qey with other context": func() {
+			"Quill with other context": func() {
 				other := mldsatest.NotEqual(t, mldsatest.GenContext, s.Context, "other context")
 				addr = deploy(t, evm, s.SK.PublicKey(), other, precompileAddr)
 			},
@@ -242,26 +242,26 @@ func qeyProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		}
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
 		got, _, err = isValidSignature(t, evm, addr, hash, s.Sig)
-		mldsatest.RequireQeyRejectSig(t, got, err, "isValidSignature(<%s>)", unhappy)
+		mldsatest.RequireQuillRejectSig(t, got, err, "isValidSignature(<%s>)", unhappy)
 	}
 }
 
-// TestQeyTrailingBytes demonstrates why a Qey MUST check
+// TestQuillTrailingBytes demonstrates why a Quill MUST check
 // the length of the signature: the precompile treats trailing bytes as a
 // prefix of the hash.
-func TestQeyTrailingBytes(t *testing.T) {
-	rapid.Check(t, qeyTrailingBytesProp(t, deployInitCode))
+func TestQuillTrailingBytes(t *testing.T) {
+	rapid.Check(t, quillTrailingBytesProp(t, deployInitCode))
 }
 
-func FuzzQeyTrailingBytes(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(qeyTrailingBytesProp(f, deployInitCode)))
+func FuzzQuillTrailingBytes(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(quillTrailingBytesProp(f, deployInitCode)))
 }
 
 func split(src []byte, index int) (left, right []byte) {
 	return src[:index], src[index:]
 }
 
-func qeyTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
+func quillTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -277,7 +277,7 @@ func qeyTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T) 
 		hijackedHash := common.BytesToHash(suffix)
 
 		smuggler := slices.Concat(s.Sig, prefix)
-		// A Qey without a length check would pass this to the precompile.
+		// A Quill without a length check would pass this to the precompile.
 		v, _ := paramset.Selector(s.Params())
 		input := slices.Concat(
 			[]byte{v}, s.SK.PublicKey().Bytes(), []byte{byte(len(s.Context))}, []byte(s.Context),
@@ -287,23 +287,23 @@ func qeyTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T) 
 		// The precompile accepts because (smuggler || hijackedHash) == (sig || msg).
 		got, err := mldsaevm.Precompile{}.Run(input)
 		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
-		// But the Qey rejects because the signature-length check fails before
+		// But the Quill rejects because the signature-length check fails before
 		// the precompile is even called.
 		addr := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 		got, _, err = isValidSignature(t, evm, addr, hijackedHash, smuggler)
-		mldsatest.RequireQeyRejectSig(t, got, err, "isValidSignature(<trailing bytes>)")
+		mldsatest.RequireQuillRejectSig(t, got, err, "isValidSignature(<trailing bytes>)")
 	}
 }
 
-func TestQeyConstructor(t *testing.T) {
-	rapid.Check(t, qeyConstructorProp(t))
+func TestQuillConstructor(t *testing.T) {
+	rapid.Check(t, quillConstructorProp(t))
 }
 
-func FuzzQeyConstructor(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(qeyConstructorProp(f)))
+func FuzzQuillConstructor(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(quillConstructorProp(f)))
 }
 
-func qeyConstructorProp(t require.TestingT) func(*rapid.T) {
+func quillConstructorProp(t require.TestingT) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -351,15 +351,15 @@ func TestZeroPublicKey(t *testing.T) {
 	})
 }
 
-func TestQeyWrongSelector(t *testing.T) {
-	rapid.Check(t, qeyWrongSelectorProp(t, deployInitCode))
+func TestQuillWrongSelector(t *testing.T) {
+	rapid.Check(t, quillWrongSelectorProp(t, deployInitCode))
 }
 
-func FuzzQeyWrongSelector(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(qeyWrongSelectorProp(f, deployInitCode)))
+func FuzzQuillWrongSelector(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(quillWrongSelectorProp(f, deployInitCode)))
 }
 
-func qeyWrongSelectorProp(t tb, deploy deployFunc) func(*rapid.T) {
+func quillWrongSelectorProp(t tb, deploy deployFunc) func(*rapid.T) {
 	evm := newEVM(t)
 
 	var magic [4]byte
@@ -383,7 +383,7 @@ func qeyWrongSelectorProp(t tb, deploy deployFunc) func(*rapid.T) {
 	}
 }
 
-func TestQeyConstructorNonZeroValue(t *testing.T) {
+func TestQuillConstructorNonZeroValue(t *testing.T) {
 	evm := newEVM(t)
 	value := uint256.NewInt(1)
 
@@ -396,15 +396,15 @@ func TestQeyConstructorNonZeroValue(t *testing.T) {
 	}
 }
 
-func TestQeyNonZeroValue(t *testing.T) {
-	rapid.Check(t, qeyNonZeroValueProp(t, deployInitCode))
+func TestQuillNonZeroValue(t *testing.T) {
+	rapid.Check(t, quillNonZeroValueProp(t, deployInitCode))
 }
 
-func FuzzQeyNonZeroValue(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(qeyNonZeroValueProp(f, deployInitCode)))
+func FuzzQuillNonZeroValue(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(quillNonZeroValueProp(f, deployInitCode)))
 }
 
-func qeyNonZeroValueProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
+func quillNonZeroValueProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -419,7 +419,7 @@ func qeyNonZeroValueProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 		calldata := slices.Concat(isValidSignatureABI.ID, args)
 
 		got, _, err := evm.Call(caller, addr, calldata, 30e6, uint256.NewInt(0))
-		mldsatest.RequireQeyAcceptSig(t, got, err, "%T.Call(..., <valid signature>, ..., value = 0)", evm)
+		mldsatest.RequireQuillAcceptSig(t, got, err, "%T.Call(..., <valid signature>, ..., value = 0)", evm)
 
 		genValue := rapid.Custom(func(t *rapid.T) uint256.Int {
 			return *new(uint256.Int).SetBytes(rapid.SliceOfN(rapid.Byte(), 32, 32).Draw(t, "bytes"))
@@ -430,11 +430,11 @@ func qeyNonZeroValueProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 	}
 }
 
-func TestQeyMissingPrecompile(t *testing.T) {
-	testQeyMissingPrecompile(t, deployInitCode)
+func TestQuillMissingPrecompile(t *testing.T) {
+	testQuillMissingPrecompile(t, deployInitCode)
 }
 
-func testQeyMissingPrecompile(t tb, deploy deployFunc) {
+func testQuillMissingPrecompile(t tb, deploy deployFunc) {
 	evm := newEVM(t)
 	missing := common.BytesToAddress([]byte("no precompile here"))
 
@@ -447,15 +447,15 @@ func testQeyMissingPrecompile(t tb, deploy deployFunc) {
 		require.NoErrorf(t, err, "%T.Sign(...)", sk)
 
 		got, _, err := isValidSignature(t, evm, addr, hash, sig)
-		mldsatest.RequireQeyRejectSig(t, got, err, "isValidSignature() with missing precompile equivalent to failed verification")
+		mldsatest.RequireQuillRejectSig(t, got, err, "isValidSignature() with missing precompile equivalent to failed verification")
 	}
 }
 
-func TestQeyMisbehavingPrecompile(t *testing.T) {
-	testQeyMisbehavingPrecompile(t, deployInitCode)
+func TestQuillMisbehavingPrecompile(t *testing.T) {
+	testQuillMisbehavingPrecompile(t, deployInitCode)
 }
 
-func testQeyMisbehavingPrecompile(t tb, deploy deployFunc) {
+func testQuillMisbehavingPrecompile(t tb, deploy deployFunc) {
 	evm := newEVM(t)
 
 	for _, params := range paramset.All() {
@@ -466,12 +466,12 @@ func testQeyMisbehavingPrecompile(t tb, deploy deployFunc) {
 		)
 		addr := deploy(t, evm, sk.PublicKey(), "", allSigsValidStub)
 		got, _, err := isValidSignature(t, evm, addr, hash, sig)
-		mldsatest.RequireQeyAcceptSig(t, got, err, "isValidSignature() with well-behaved stub precompile")
+		mldsatest.RequireQuillAcceptSig(t, got, err, "isValidSignature() with well-behaved stub precompile")
 
 		for _, p := range misbehavingPrecompiles {
 			addr := deploy(t, evm, sk.PublicKey(), "", p.addr)
 			got, _, err := isValidSignature(t, evm, addr, hash, sig)
-			mldsatest.RequireQeyRejectSig(t, got, err, "isValidSignature() with stub precompile that %s", p.name)
+			mldsatest.RequireQuillRejectSig(t, got, err, "isValidSignature() with stub precompile that %s", p.name)
 		}
 	}
 }

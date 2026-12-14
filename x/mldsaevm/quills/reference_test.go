@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package qeys
+package quills
 
 import (
 	"bytes"
@@ -38,12 +38,12 @@ import (
 	_ "embed"
 )
 
-//go:generate solc-v0.8.39 --evm-version cancun --abi --bin --overwrite -o testdata testdata/QeyReference.sol
+//go:generate solc-v0.8.39 --evm-version cancun --abi --bin --overwrite -o testdata testdata/QuillReference.sol
 
 var (
-	//go:embed testdata/QeyReference.abi
+	//go:embed testdata/QuillReference.abi
 	referenceABIJSON string
-	//go:embed testdata/QeyReference.bin
+	//go:embed testdata/QuillReference.bin
 	referenceBinHex string
 
 	referenceABI abi.ABI
@@ -62,28 +62,28 @@ func init() {
 	}
 }
 
-// deployReference deploys testdata/QeyReference.sol, the Solidity equivalent
-// of a Qey.
+// deployReference deploys testdata/QuillReference.sol, the Solidity equivalent
+// of a Quill.
 func deployReference(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, context string, precompile common.Address) common.Address {
 	args, err := referenceABI.Pack("", pk.Bytes(), []byte(context), precompile)
 	require.NoErrorf(t, err, "%T.Pack(<constructor arguments>)", referenceABI)
 	_, addr, err := create(evm, slices.Concat(referenceBin, args))
-	require.NoError(t, err, "deploying testdata/QeyReference.sol")
+	require.NoError(t, err, "deploying testdata/QuillReference.sol")
 	return addr
 }
 
-// TestQeySolidityDifferential demonstrates that a Qey returns the same as the
+// TestQuillSolidityDifferential demonstrates that a Quill returns the same as the
 // Solidity reference implementation, except that where the reference's ABI
-// decoder reverts, a Qey MUST instead reject the signature.
-func TestQeySolidityDifferential(t *testing.T) {
-	rapid.Check(t, qeySolidityDifferentialProp(t, deployInitCode))
+// decoder reverts, a Quill MUST instead reject the signature.
+func TestQuillSolidityDifferential(t *testing.T) {
+	rapid.Check(t, quillSolidityDifferentialProp(t, deployInitCode))
 }
 
-func FuzzQeySolidityDifferential(f *testing.F) {
-	f.Fuzz(rapid.MakeFuzz(qeySolidityDifferentialProp(f, deployInitCode)))
+func FuzzQuillSolidityDifferential(f *testing.F) {
+	f.Fuzz(rapid.MakeFuzz(quillSolidityDifferentialProp(f, deployInitCode)))
 }
 
-func qeySolidityDifferentialProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
+func quillSolidityDifferentialProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 	evm := newEVM(t)
 
 	return func(t *rapid.T) {
@@ -91,7 +91,7 @@ func qeySolidityDifferentialProp(t require.TestingT, deploy deployFunc) func(*ra
 		defer evm.StateDB.RevertToSnapshot(snap)
 
 		hash, s := mldsatest.DrawSignedHash(t)
-		qey := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
+		quill := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 		ref := deployReference(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 
 		calldata := drawEquivalentEncoding(t, hash, s.Sig).calldata()
@@ -127,7 +127,7 @@ func qeySolidityDifferentialProp(t require.TestingT, deploy deployFunc) func(*ra
 			caller,
 			ref,
 			// CALLDATALOAD and CALLDATACOPY read zeros beyond the end of calldata,
-			// so the reference is explicitly given the zeros that a Qey might read.
+			// so the reference is explicitly given the zeros that a Quill might read.
 			slices.Concat(calldata, make([]byte, 32+len(s.Sig))),
 			gas,
 			&value,
@@ -136,16 +136,16 @@ func qeySolidityDifferentialProp(t require.TestingT, deploy deployFunc) func(*ra
 		case refErr == nil:
 			// Identical behaviour is required.
 		case value.IsZero() && bytes.HasPrefix(calldata, isValidSignatureABI.ID):
-			// Where the reference's ABI decoder reverts, a Qey instead rejects.
-			want, wantErr = mldsatest.QeyRejectionReturnData(), nil
+			// Where the reference's ABI decoder reverts, a Quill instead rejects.
+			want, wantErr = mldsatest.QuillRejectionReturnData(), nil
 		default:
 			want, wantErr = nil, testerr.Equals(vm.ErrExecutionReverted)
 		}
 
-		got, _, err := evm.Call(caller, qey, calldata, gas, &value)
-		assert.Equalf(t, want, got, "Qey isValidSignature(<%s>) compared to Solidity reference", corruption)
+		got, _, err := evm.Call(caller, quill, calldata, gas, &value)
+		assert.Equalf(t, want, got, "Quill isValidSignature(<%s>) compared to Solidity reference", corruption)
 		if diff := testerr.Diff(err, wantErr); diff != "" {
-			t.Errorf("Qey isValidSignature(<%s>) %s", corruption, diff)
+			t.Errorf("Quill isValidSignature(<%s>) %s", corruption, diff)
 		}
 	}
 }

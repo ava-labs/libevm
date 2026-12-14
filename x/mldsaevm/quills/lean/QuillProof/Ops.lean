@@ -1,13 +1,13 @@
-import QeyProof.Exec
+import QuillProof.Exec
 
 /-!
 # Effects of individual instructions
 
-`Holds I s pc stk M rd` tracks the parts of an `EVM.State` that the Qey uses. Each
+`Holds I s pc stk M rd` tracks the parts of an `EVM.State` that the Quill uses. Each
 lemma gives the `Holds` after one instruction, from that before it.
 -/
 
-namespace QeyProof
+namespace QuillProof
 
 open EvmYul EVM
 
@@ -304,4 +304,4 @@ theorem op_revert {I s s' pc a n stk M rd f c g} (hH : Holds I s pc (a :: n :: s
   rw [bl_readWithPadding _ _ _ hn]
   simp [slice, hM]
 
-end QeyProof
+end QuillProof

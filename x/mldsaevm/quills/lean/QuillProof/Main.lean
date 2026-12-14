@@ -1,7 +1,7 @@
-import QeyProof.Call
-import QeyProof.Decode
+import QuillProof.Call
+import QuillProof.Decode
 
-namespace QeyProof
+namespace QuillProof
 
 open EvmYul EVM
 
@@ -159,7 +159,7 @@ macro "bnd" : tactic => `(tactic|
   (simp (disch := omega) only [toNat_ofNat_small, toNat_zero]; omega))
 
 set_option maxHeartbeats 4000000 in
-theorem qey (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl : 0 < sl) (hpl0 : 0 < pl)
+theorem quill (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl : 0 < sl) (hpl0 : 0 < pl)
     (hb : pl + sl + 32 < 2^16)
     (s : EVM.State) (hc : bl s.executionEnv.code = templateList sl pl ++ bl pfx)
     (hpc : s.pc = .ofNat 0) (hstk : s.stack = []) (hmem : bl s.memory = []) (haw : s.activeWords = ⟨0⟩)
