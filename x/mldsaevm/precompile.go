@@ -20,12 +20,10 @@ import (
 	"crypto/mldsa"
 	"fmt"
 	"slices"
-
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
 )
 
-// maxContextLength is the maximum length of an ML-DSA context string, as
-// defined by FIPS 204.
+// maxContextLength is the maximum length of a context string, as defined by
+// FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA).
 const maxContextLength = 255
 
 // Precompile is a stateless EVM precompile that verifies ML-DSA signatures.
@@ -49,58 +47,87 @@ const maxContextLength = 255
 // the precompile fails closed.
 //
 // See [Input] for building input.
-type Precompile struct{}
+type Precompile = SchemePrecompile[
+	mlDSA,
+	*mldsa.PublicKey,
+	[]byte, // message
+	string, // context
+	mldsa.Parameters,
+]
 
-// Gas costs are from a single, preliminary benchmark relative to ecrecover and
-// the bn256 pairing. They MUST be verified with further benchmarks before use.
-const (
-	gasPerMessageWord = 6
-	gasMLDSA44        = 6_000
-	gasMLDSA65        = 8_000
-	gasMLDSA87        = 13_000
+// SchemePrecompile is the signature-scheme-agnostic implementation of
+// [Precompile]. It exists to allow internal experimentation with schemes other
+// than ML-DSA (e.g. SLH-DSA) using shared code.
+type SchemePrecompile[
+	Scheme scheme[PK, Msg, Ctx, Params],
+	PK, Msg, Ctx any,
+	Params paramSet,
+] struct{}
+
+type (
+	scheme[PK, Msg, Ctx any, Params paramSet] interface {
+		params(byte) (Params, bool)
+		paramSetOf(PK) (byte, Params, error)
+		ctx([]byte) Ctx
+		msg([]byte) Msg
+		pk(Params, []byte) (PK, error)
+		marshalPK(PK) ([]byte, error)
+		verify(PK, Msg, []byte, Ctx) bool
+
+		invalidInputGas() uint64
+		baseGas(Params) (uint64, bool)
+		gasPerMessageWord() uint64
+	}
+
+	paramSet interface {
+		PublicKeySize() int
+		SignatureSize() int
+		String() string
+	}
 )
 
 // RequiredGas returns the gas cost of calling the precompile with the input: a
 // base cost for the parameter set plus a cost per 32-byte word of the message.
-// Input without a valid parameter-set selector is charged the lowest base cost.
-func (Precompile) RequiredGas(input []byte) uint64 {
-	const invalidGas = gasMLDSA44
-
-	if len(input) == 0 {
-		return invalidGas
-	}
-	params, ok := paramset.FromSelector(input[0])
+// Invalid input is charged a fixed cost, which for [Precompile] is the lowest
+// base cost.
+func (p SchemePrecompile[S, PK, Msg, Ctx, Params]) RequiredGas(input []byte) uint64 {
+	g, ok := p.requiredGas(input)
 	if !ok {
-		return invalidGas
+		var sc S
+		return sc.invalidInputGas()
 	}
+	return g
+}
 
-	var base uint64
-	switch params {
-	case mldsa.MLDSA44():
-		base = gasMLDSA44
-	case mldsa.MLDSA65():
-		base = gasMLDSA65
-	case mldsa.MLDSA87():
-		base = gasMLDSA87
-	default:
-		return invalidGas
+func (SchemePrecompile[S, PK, Msg, Ctx, Params]) requiredGas(input []byte) (uint64, bool) {
+	var sc S
+	if len(input) == 0 {
+		return 0, false
+	}
+	params, ok := sc.params(input[0])
+	if !ok {
+		return 0, false
+	}
+	base, ok := sc.baseGas(params)
+	if !ok {
+		return 0, false
 	}
 
 	p, s := params.PublicKeySize(), params.SignatureSize()
 	if len(input) <= 1+p {
-		return invalidGas
+		return 0, false
 	}
 	c := int(input[1+p])
 	n := len(input) - (1 + p + 1 + c + s)
 	if n < 0 {
-		return invalidGas
+		return 0, false
 	}
-	return base + gasPerMessageWord*uint64((n+31)/32)
+	return base + sc.gasPerMessageWord()*uint64((n+31)/32), true
 }
 
 // Run verifies the signature encoded in the input; see [Precompile].
-func (Precompile) Run(input []byte) ([]byte, error) {
-	if !verify(input) {
+func (SchemePrecompile[S, PK, Msg, Ctx, Params]) Run(input []byte) ([]byte, error) {
+	if !verify[S](input) {
 		return nil, nil
 	}
 	return []byte{31: 1}, nil
@@ -108,11 +135,16 @@ func (Precompile) Run(input []byte) ([]byte, error) {
 
 // verify returns whether input, as described by [Precompile], encodes a valid
 // signature.
-func verify(input []byte) bool {
+func verify[
+	Scheme scheme[PK, Msg, Ctx, Params],
+	PK, Msg, Ctx any,
+	Params paramSet,
+](input []byte) bool {
 	if len(input) == 0 {
 		return false
 	}
-	params, ok := paramset.FromSelector(input[0])
+	var sc Scheme
+	params, ok := sc.params(input[0])
 	if !ok {
 		return false
 	}
@@ -128,48 +160,44 @@ func verify(input []byte) bool {
 	if len(input) < c+s {
 		return false
 	}
-	context, sig, msg := string(input[:c]), input[c:c+s], input[c+s:]
+	context, sig, msg := sc.ctx(input[:c]), input[c:c+s], sc.msg(input[c+s:])
 
-	pk, err := mldsa.NewPublicKey(params, pub)
-	if err != nil || ZeroPublicKey(pk) {
+	pk, err := sc.pk(params, pub)
+	if err != nil {
 		return false
 	}
-	return mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context}) == nil
-}
-
-// ZeroPublicKey reports whether pk's t1 component is zero, i.e. whether every
-// byte of its encoding after the 32-byte seed, rho, is zero.
-//
-// FIPS 204 accepts, for any such key, a signature that anyone can compute
-// without the private key. Such a key is unlikely to be chosen deliberately
-// but is what a failure to initialise a public key, e.g. in storage or in a
-// Quill, results in, so [Precompile] rejects every signature for it. Other keys
-// that allow keyless forgery are deliberately not detected; see the README.
-func ZeroPublicKey(pk *mldsa.PublicKey) bool {
-	for _, b := range pk.Bytes()[32:] {
-		if b != 0 {
-			return false
-		}
-	}
-	return true
+	return sc.verify(pk, msg, sig, context)
 }
 
 // Input returns input for [Precompile] that verifies sig as a
 // signature over msg, with the context string, by pk.
 func Input(pk *mldsa.PublicKey, sig []byte, context string, msg []byte) ([]byte, error) {
-	params := pk.Parameters()
-	sel, ok := paramset.Selector(params)
-	if !ok {
-		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
+	return input[mlDSA](pk, sig, context, msg)
+}
+
+func input[
+	Scheme scheme[PK, Msg, Ctx, Params],
+	PK, Msg any,
+	Ctx interface{ ~string | ~[]byte },
+	Params paramSet,
+](pk PK, sig []byte, context Ctx, msg []byte) ([]byte, error) {
+	var sc Scheme
+	sel, params, err := sc.paramSetOf(pk)
+	if err != nil {
+		return nil, err
 	}
 	if n := params.SignatureSize(); len(sig) != n {
-		return nil, fmt.Errorf("%s signature of length %d; MUST be %d", params, len(sig), n)
+		return nil, fmt.Errorf("%s signature of length %d; MUST be %d", params.String(), len(sig), n)
 	}
 	if n := len(context); n > maxContextLength {
 		return nil, fmt.Errorf("context of length %d exceeds maximum of %d", n, maxContextLength)
 	}
+	pub, err := sc.marshalPK(pk)
+	if err != nil {
+		return nil, err
+	}
 	return slices.Concat(
-		[]byte{sel}, pk.Bytes(),
+		[]byte{sel}, pub,
 		[]byte{byte(len(context))}, []byte(context),
 		sig, msg,
 	), nil
