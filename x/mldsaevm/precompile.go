@@ -20,11 +20,16 @@ import (
 	"crypto/mldsa"
 	"fmt"
 	"slices"
+
+	"github.com/holiman/uint256"
 )
 
 // maxContextLength is the maximum length of a context string, as defined by
 // FIPS 204 (ML-DSA) and FIPS 205 (SLH-DSA).
 const maxContextLength = 255
+
+// wordBytes is the length of a length word in the input to [Precompile].
+const wordBytes = 32
 
 // Precompile is a stateless EVM precompile that verifies ML-DSA signatures.
 // It implements the libevm `vm.PrecompiledContract` interface.
@@ -34,10 +39,19 @@ const maxContextLength = 255
 //   - 1 byte: the parameter-set selector: 44, 65, or 87 for ML-DSA-44,
 //     ML-DSA-65, or ML-DSA-87, respectively;
 //   - p bytes: the public key, where p is [mldsa.Parameters.PublicKeySize];
-//   - 1 byte: c, the length of the context string;
+//   - 32 bytes: c, the length of the context string, which MUST NOT exceed 255;
 //   - c bytes: the context string;
-//   - s bytes: the signature, where s is [mldsa.Parameters.SignatureSize]; and
+//   - 32 bytes: s, the length of the signature, which MUST equal
+//     [mldsa.Parameters.SignatureSize];
+//   - s bytes: the signature; and
 //   - all remaining bytes: the message.
+//
+// Lengths are big-endian 32-byte words, as in both ABI encoding and Solidity's
+// in-memory representation of `bytes`, so Solidity can build input with
+// `abi.encodePacked(v, pk, context.length, context, sig.length, sig, msg)`. The
+// explicit signature length makes the boundary between signature and message
+// unambiguous: input that moves bytes across it is rejected instead of being
+// verified as a different split of the same bytes.
 //
 // If the signature is valid, Run returns a 32-byte word equal to 1, otherwise
 // it returns empty output. Verification is that of FIPS 204 except that no
@@ -100,29 +114,16 @@ func (p SchemePrecompile[S, PK, Msg, Ctx, Params]) RequiredGas(input []byte) uin
 }
 
 func (SchemePrecompile[S, PK, Msg, Ctx, Params]) requiredGas(input []byte) (uint64, bool) {
+	in, ok := parse[S](input)
+	if !ok {
+		return 0, false
+	}
 	var sc S
-	if len(input) == 0 {
-		return 0, false
-	}
-	params, ok := sc.params(input[0])
+	base, ok := sc.baseGas(in.params)
 	if !ok {
 		return 0, false
 	}
-	base, ok := sc.baseGas(params)
-	if !ok {
-		return 0, false
-	}
-
-	p, s := params.PublicKeySize(), params.SignatureSize()
-	if len(input) <= 1+p {
-		return 0, false
-	}
-	c := int(input[1+p])
-	n := len(input) - (1 + p + 1 + c + s)
-	if n < 0 {
-		return 0, false
-	}
-	return base + sc.gasPerMessageWord()*uint64((n+31)/32), true
+	return base + sc.gasPerMessageWord()*uint64((len(in.msg)+31)/32), true
 }
 
 // Run verifies the signature encoded in the input; see [Precompile].
@@ -140,33 +141,87 @@ func verify[
 	PK, Msg, Ctx any,
 	Params paramSet,
 ](input []byte) bool {
-	if len(input) == 0 {
-		return false
-	}
-	var sc Scheme
-	params, ok := sc.params(input[0])
+	in, ok := parse[Scheme](input)
 	if !ok {
 		return false
 	}
-	input = input[1:]
-
-	p, s := params.PublicKeySize(), params.SignatureSize()
-	if len(input) < p+1 {
-		return false
-	}
-	pub, c := input[:p], int(input[p])
-	input = input[p+1:]
-
-	if len(input) < c+s {
-		return false
-	}
-	context, sig, msg := sc.ctx(input[:c]), input[c:c+s], sc.msg(input[c+s:])
-
-	pk, err := sc.pk(params, pub)
+	var sc Scheme
+	pk, err := sc.pk(in.params, in.pub)
 	if err != nil {
 		return false
 	}
-	return sc.verify(pk, msg, sig, context)
+	return sc.verify(pk, sc.msg(in.msg), in.sig, sc.ctx(in.context))
+}
+
+// parsedInput is input, as described by [Precompile], split into its parts.
+type parsedInput[Params paramSet] struct {
+	params                 Params
+	pub, context, sig, msg []byte
+}
+
+// parse splits input, as described by [Precompile], into its parts. It returns
+// false if the input is malformed, including if either length word is invalid.
+func parse[
+	Scheme scheme[PK, Msg, Ctx, Params],
+	PK, Msg, Ctx any,
+	Params paramSet,
+](input []byte) (parsedInput[Params], bool) {
+	var (
+		sc  Scheme
+		out parsedInput[Params]
+	)
+	if len(input) == 0 {
+		return out, false
+	}
+	params, ok := sc.params(input[0])
+	if !ok {
+		return out, false
+	}
+	out.params = params
+	input = input[1:]
+
+	p, s := params.PublicKeySize(), params.SignatureSize()
+	if len(input) < p+wordBytes {
+		return out, false
+	}
+	out.pub = input[:p]
+	c, ok := lengthWord(input[p:p+wordBytes], maxContextLength)
+	if !ok {
+		return out, false
+	}
+	input = input[p+wordBytes:]
+
+	if len(input) < c+wordBytes {
+		return out, false
+	}
+	out.context = input[:c]
+	if n, ok := lengthWord(input[c:c+wordBytes], s); !ok || n != s {
+		return out, false
+	}
+	input = input[c+wordBytes:]
+
+	if len(input) < s {
+		return out, false
+	}
+	out.sig, out.msg = input[:s], input[s:]
+	return out, true
+}
+
+// lengthWord returns the big-endian, 32-byte word as an int, and true iff it
+// doesn't exceed limit.
+func lengthWord(word []byte, limit int) (int, bool) {
+	var n uint256.Int
+	n.SetBytes32(word)
+	if !n.IsUint64() || n.Uint64() > uint64(limit) {
+		return 0, false
+	}
+	return int(n.Uint64()), true
+}
+
+// lengthWordOf is the inverse of [lengthWord].
+func lengthWordOf(n int) []byte {
+	w := uint256.NewInt(uint64(n)).Bytes32()
+	return w[:]
 }
 
 // Input returns input for [Precompile] that verifies sig as a
@@ -198,7 +253,8 @@ func input[
 	}
 	return slices.Concat(
 		[]byte{sel}, pub,
-		[]byte{byte(len(context))}, []byte(context),
-		sig, msg,
+		lengthWordOf(len(context)), []byte(context),
+		lengthWordOf(len(sig)), sig,
+		msg,
 	), nil
 }

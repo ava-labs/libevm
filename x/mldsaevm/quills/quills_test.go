@@ -204,7 +204,7 @@ func quillDeployedCodeProp(t require.TestingT) func(*rapid.T) {
 
 		got := evm.StateDB.GetCode(addr)
 		v, _ := paramset.Selector(s.Params())
-		if wantSuffix := slices.Concat([]byte{v}, s.SK.PublicKey().Bytes(), []byte{byte(len(s.Context))}, []byte(s.Context)); !bytes.HasSuffix(got, wantSuffix) {
+		if wantSuffix := slices.Concat([]byte{v}, s.SK.PublicKey().Bytes(), lengthWord(len(s.Context)), []byte(s.Context)); !bytes.HasSuffix(got, wantSuffix) {
 			t.Fatalf("Deployed code has incorrect suffix\ngot: %#x\nwant suffix (selector || public key || context length || context):%#x", got, wantSuffix)
 		}
 	}
@@ -256,9 +256,9 @@ func quillProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 	}
 }
 
-// TestQuillTrailingBytes demonstrates why a Quill MUST check
-// the length of the signature: the precompile treats trailing bytes as a
-// prefix of the hash.
+// TestQuillTrailingBytes demonstrates why a Quill MUST pass the ABI length of
+// the signature to the precompile instead of the expected length: the
+// precompile would otherwise treat trailing bytes as a prefix of the hash.
 func TestQuillTrailingBytes(t *testing.T) {
 	rapid.Check(t, quillTrailingBytesProp(t, deployInitCode))
 }
@@ -287,18 +287,22 @@ func quillTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T
 		hijackedHash := common.BytesToHash(suffix)
 
 		smuggler := slices.Concat(s.Sig, prefix)
-		// A Quill without a length check would pass this to the precompile.
 		v, _ := paramset.Selector(s.Params())
-		input := slices.Concat(
-			[]byte{v}, s.SK.PublicKey().Bytes(), []byte{byte(len(s.Context))}, []byte(s.Context),
-			smuggler, hijackedHash[:],
-		)
+		inputWithSigLen := func(n int) []byte {
+			return slices.Concat(
+				[]byte{v}, s.SK.PublicKey().Bytes(), lengthWord(len(s.Context)), []byte(s.Context),
+				lengthWord(n), smuggler, hijackedHash[:],
+			)
+		}
 
-		// The precompile accepts because (smuggler || hijackedHash) == (sig || msg).
-		got, err := mldsaevm.Precompile{}.Run(input)
+		// A Quill that passed the expected signature length would have the
+		// precompile accept, because (smuggler || hijackedHash) == (sig || msg).
+		got, err := mldsaevm.Precompile{}.Run(inputWithSigLen(len(s.Sig)))
 		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
-		// But the Quill rejects because the signature-length check fails before
-		// the precompile is even called.
+		// But the ABI length is that of the smuggler, which the precompile
+		// rejects, as does the Quill that passes it.
+		got, err = mldsaevm.Precompile{}.Run(inputWithSigLen(len(smuggler)))
+		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(<trailing bytes with their length>)", mldsaevm.Precompile{})
 		addr := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 		got, _, err = isValidSignature(t, evm, addr, hijackedHash, smuggler)
 		mldsatest.RequireQuillRejectSig(t, got, err, "isValidSignature(<trailing bytes>)")
@@ -325,8 +329,8 @@ func quillConstructorProp(t require.TestingT) func(*rapid.T) {
 		data, err := InitCode(s.SK.PublicKey(), s.Context, precompileAddr)
 		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
 
-		ctx := slices.Concat([]byte{byte(len(s.Context))}, []byte(s.Context)) // c || context
-		init, arg := split(data, len(data)-params.PublicKeySize()-len(ctx))   // arg = pk || c || context
+		ctx := slices.Concat(lengthWord(len(s.Context)), []byte(s.Context)) // c || context
+		init, arg := split(data, len(data)-params.PublicKeySize()-len(ctx)) // arg = pk || c || context
 
 		corruptions := map[string]func(){
 			"truncated": func() {

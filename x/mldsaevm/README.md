@@ -41,10 +41,13 @@ Input is a plain concatenation of fixed- and length-prefixed fields; there is no
 |---|---|---|
 | `v` | 1 | `44`, `65`, or `87` to select ML-DSA-44, -65, or -87 |
 | `pk` | `p` | Public key: 1312, 1952, or 2592 |
-| `c` | 1 | Length of the context string; FIPS 204 limits it to 255 |
+| `c` | 32 | Length of the context string; FIPS 204 limits it to 255 |
 | `context` | `c` | Context string |
-| `sig` | `s` | Signature: 2420, 3309, or 4627 |
+| `s` | 32 | Length of the signature, which MUST be 2420, 3309, or 4627, respectively |
+| `sig` | `s` | Signature |
 | `msg` | remainder | The signed message |
+
+Lengths are big-endian 32-byte words, which is how both the ABI and Solidity's in-memory `bytes` encode them, so Solidity can build input with `abi.encodePacked(v, pk, context.length, context, sig.length, sig, msg)`. A context length can't be silently truncated, as it could if it had to be cast to a single byte. The explicit signature length makes the boundary between signature and message unambiguous: a signature of any other length is rejected, so bytes can't be moved across the boundary to have a signature accepted for a message other than the one signed.
 
 Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty. Verification is that of FIPS 204 except that every signature is rejected for a public key whose `t1` component is zero (see [below](#zero-public-keys)). Malformed input is treated as an invalid signature and the precompile never reverts. Empty output on failure means that calling an address without the precompile fails closed.
 
@@ -55,7 +58,7 @@ Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty
 
 A Quill is written in [SpecOps](https://github.com/arr4n/specops), compiled by `quills.InitCode()`, and tested against a production EVM implementation.
 
-`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly the ML-DSA signature, made with the Quill's context; any other length is rejected. All other calls revert, as do any call or deployment with non-zero value. `quills.InitCode()` returns an error for a public key whose `t1` component is zero (see [below](#zero-public-keys)).
+`isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271 magic value if `signature` is a valid signature over `hash` by the embedded public key, otherwise zero. `signature` MUST be exactly the ML-DSA signature, made with the Quill's context; any other length is rejected. The Quill passes the ABI length of `signature` to the precompile, which performs the check, so trailing bytes can't become a prefix of the hash. All other calls revert, as do any call or deployment with non-zero value. `quills.InitCode()` returns an error for a public key whose `t1` component is zero (see [below](#zero-public-keys)).
 
 ### Zero public keys
 

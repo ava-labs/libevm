@@ -1,8 +1,8 @@
 diff --git a/EvmYul/EVM/PrecompiledContracts.lean b/EvmYul/EVM/PrecompiledContracts.lean
-index 414bdf9..6faecfb 100644
+index 414bdf9..6a81921 100644
 --- a/EvmYul/EVM/PrecompiledContracts.lean
 +++ b/EvmYul/EVM/PrecompiledContracts.lean
-@@ -20,6 +20,56 @@ import EvmYul.FFI.ffi
+@@ -20,6 +20,57 @@ import EvmYul.FFI.ffi
  
  open EvmYul
  
@@ -28,18 +28,19 @@ index 414bdf9..6faecfb 100644
 +  | 87 => some (mldsaGasBase87, 2592, 4627)
 +  | _ => none
 +
-+/-- The gas charged by the precompile for its input, as in libevm's `RequiredGas`. -/
++/-- The gas charged by the precompile for its input, as in libevm's `RequiredGas`.
++The input is `v ‖ pk ‖ c ‖ context ‖ sigLen ‖ sig ‖ msg`, where `c` and `sigLen`
++are 32-byte words; `c` MUST NOT exceed 255 and `sigLen` MUST equal `s`. -/
 +def mldsaGas (input : ByteArray) : ℕ :=
 +  let invalidGas := mldsaGasBase44
++  let word (i : ℕ) : ℕ := (uInt256OfByteArray (input.readBytes i 32)).toNat
 +  match input.get? 0 >>= mldsaParams with
 +  | none => invalidGas
 +  | some (base, p, s) =>
-+    match input.get? (1 + p) with
-+    | none => invalidGas
-+    | some c =>
-+      let k := 1 + p + 1 + c.toNat + s
-+      if input.size < k then invalidGas
-+      else base + mldsaGasPerMessageWord * ((input.size - k + 31) / 32)
++    let c := word (1 + p)
++    let k := 1 + p + 32 + c + 32 + s
++    if 255 < c ∨ word (1 + p + 32 + c) ≠ s ∨ input.size < k then invalidGas
++    else base + mldsaGasPerMessageWord * ((input.size - k + 31) / 32)
 +
 +def Ξ_MLDSA
 +  (σ : (AccountMap .EVM))

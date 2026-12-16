@@ -6,7 +6,7 @@ import "./ERC1271.sol";
 // QuillReference is a Solidity equivalent of a Quill, used as a differential-
 // testing oracle so it MUST remain obviously correct.
 contract QuillReference is ERC1271 {
-    bytes private prefix; // v || pk || c || context
+    bytes private prefix; // v || pk || c || context, where c is a 32-byte word
     uint256 private immutable sigLength;
     address private immutable precompile;
 
@@ -26,7 +26,7 @@ contract QuillReference is ERC1271 {
         }
         require(context.length <= 255);
 
-        prefix = abi.encodePacked(v, pk, uint8(context.length), context);
+        prefix = abi.encodePacked(v, pk, context.length, context);
         precompile = _precompile;
     }
 
@@ -34,7 +34,8 @@ contract QuillReference is ERC1271 {
         if (_signature.length != sigLength) {
             return bytes4(0);
         }
-        (bool success, bytes memory result) = precompile.staticcall(abi.encodePacked(prefix, _signature, _hash));
+        (bool success, bytes memory result) =
+            precompile.staticcall(abi.encodePacked(prefix, _signature.length, _signature, _hash));
         if (success && result.length == 32 && abi.decode(result, (uint256)) == 1) {
             return MAGICVALUE;
         }

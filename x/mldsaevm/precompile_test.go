@@ -21,6 +21,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/holiman/uint256"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
@@ -56,12 +58,13 @@ func precompileProp(testing.TB) func(*rapid.T) {
 		msgWords := uint64((len(s.Msg) + 31) / 32)
 		require.Equalf(t, baseGas+6*msgWords, Precompile{}.RequiredGas(input), "%T.RequiredGas(<valid input with %d-byte message>)", Precompile{}, len(s.Msg))
 
-		offsets := struct{ pub, c, context, sig, msg int }{
+		offsets := struct{ pub, c, context, sigLen, sig, msg int }{
 			pub: 1,
 			c:   1 + s.Params().PublicKeySize(),
 		}
-		offsets.context = offsets.c + 1
-		offsets.sig = offsets.context + len(s.Context)
+		offsets.context = offsets.c + 32
+		offsets.sigLen = offsets.context + len(s.Context)
+		offsets.sig = offsets.sigLen + 32
 		offsets.msg = offsets.sig + s.Params().SignatureSize()
 
 		bad := slices.Clone(input)
@@ -86,8 +89,12 @@ func precompileProp(testing.TB) func(*rapid.T) {
 				bad = bad[:rapid.IntRange(0, offsets.msg-1).Draw(t, "truncate")]
 			},
 			"wrong context length": func() {
-				c := mldsatest.NotEqual(t, rapid.Byte(), byte(len(s.Context)), "wrong context length")
-				bad[offsets.c] = c
+				w := drawWrongLengthWord(t, len(s.Context), "wrong context length")
+				copy(bad[offsets.c:], w[:])
+			},
+			"wrong signature length": func() {
+				w := drawWrongLengthWord(t, s.Params().SignatureSize(), "wrong signature length")
+				copy(bad[offsets.sigLen:], w[:])
 			},
 			"message suffix": func() {
 				extra := rapid.SliceOfN(rapid.Byte(), 1, -1).Draw(t, "message suffix")
@@ -126,6 +133,16 @@ func precompileProp(testing.TB) func(*rapid.T) {
 		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(<%s>)", Precompile{}, unhappy)
 		_ = Precompile{}.RequiredGas(bad) // MUST NOT panic
 	}
+}
+
+// drawWrongLengthWord draws a 32-byte length word that isn't equal to n, either
+// a small value or an arbitrary word.
+func drawWrongLengthWord(t *rapid.T, n int, label string) common.Hash {
+	small := rapid.Map(rapid.IntRange(0, 1<<16), func(x int) common.Hash {
+		return uint256.NewInt(uint64(x)).Bytes32()
+	})
+	gen := rapid.OneOf(small, mldsatest.GenHash)
+	return mldsatest.NotEqual(t, gen, common.Hash(uint256.NewInt(uint64(n)).Bytes32()), label)
 }
 
 func TestRequiredGasWithoutParameters(t *testing.T) {

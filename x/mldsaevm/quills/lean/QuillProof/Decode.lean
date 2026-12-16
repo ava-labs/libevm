@@ -86,165 +86,126 @@ theorem d20 (hc : bl code = templateList sl pl ++ P) :
     decode code (.ofNat 20) = some (.JUMPDEST, none) := by dec_tac 0x5b, .JUMPDEST
 
 theorem d21 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 21) = some (.Push .PUSH1, some (.ofNat 36, 1)) := by dec_tac 0x60, .Push .PUSH1
+    decode code (.ofNat 21) = some (.Push .PUSH1, some (.ofNat 4, 1)) := by dec_tac 0x60, .Push .PUSH1
 
 theorem d23 (hc : bl code = templateList sl pl ++ P) :
     decode code (.ofNat 23) = some (.CALLDATALOAD, none) := by dec_tac 0x35, .CALLDATALOAD
 
-theorem d24 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 24) = some (.Push .PUSH1, some (.ofNat 36, 1)) := by dec_tac 0x60, .Push .PUSH1
+theorem d24 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 64 < 2^16) :
+    decode code (.ofNat 24) = some (.Push .PUSH2, some (.ofNat (pl + (32 + sl)), 2)) := by dec_tac 0x61, .Push .PUSH2
 
-theorem d26 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 26) = some (.ADD, none) := by dec_tac 0x1, .ADD
+theorem d27 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 27) = some (.MSTORE, none) := by dec_tac 0x52, .MSTORE
 
-theorem d27 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 32 < 2^16) :
-    decode code (.ofNat 27) = some (.Push .PUSH2, some (.ofNat sl, 2)) := by dec_tac 0x61, .Push .PUSH2
+theorem d28 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 64 < 2^16) :
+    decode code (.ofNat 28) = some (.Push .PUSH2, some (.ofNat (32 + sl), 2)) := by dec_tac 0x61, .Push .PUSH2
 
-theorem d30 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 30) = some (.Push .PUSH1, some (.ofNat 32, 1)) := by dec_tac 0x60, .Push .PUSH1
-
-theorem d32 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 32) = some (.DUP3, none) := by dec_tac 0x82, .DUP3
+theorem d31 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 31) = some (.Push .PUSH1, some (.ofNat 36, 1)) := by dec_tac 0x60, .Push .PUSH1
 
 theorem d33 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 33) = some (.SUB, none) := by dec_tac 0x3, .SUB
+    decode code (.ofNat 33) = some (.CALLDATALOAD, none) := by dec_tac 0x35, .CALLDATALOAD
 
 theorem d34 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 34) = some (.CALLDATALOAD, none) := by dec_tac 0x35, .CALLDATALOAD
-
-theorem d35 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 35) = some (.EQ, none) := by dec_tac 0x14, .EQ
+    decode code (.ofNat 34) = some (.Push .PUSH1, some (.ofNat 4, 1)) := by dec_tac 0x60, .Push .PUSH1
 
 theorem d36 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 36) = some (.Push .PUSH1, some (.ofNat 43, 1)) := by dec_tac 0x60, .Push .PUSH1
+    decode code (.ofNat 36) = some (.ADD, none) := by dec_tac 0x1, .ADD
 
-theorem d38 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 38) = some (.JUMPI, none) := by dec_tac 0x57, .JUMPI
+theorem d37 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 64 < 2^16) :
+    decode code (.ofNat 37) = some (.Push .PUSH2, some (.ofNat pl, 2)) := by dec_tac 0x61, .Push .PUSH2
 
-theorem d39 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 39) = some (.Push .PUSH1, some (.ofNat 32, 1)) := by dec_tac 0x60, .Push .PUSH1
+theorem d40 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 40) = some (.CALLDATACOPY, none) := by dec_tac 0x37, .CALLDATACOPY
 
-theorem d41 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 41) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
-
-theorem d42 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 42) = some (.RETURN, none) := by dec_tac 0xf3, .RETURN
-
-theorem d43 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 43) = some (.JUMPDEST, none) := by dec_tac 0x5b, .JUMPDEST
+theorem d41 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 64 < 2^16) :
+    decode code (.ofNat 41) = some (.Push .PUSH2, some (.ofNat pl, 2)) := by dec_tac 0x61, .Push .PUSH2
 
 theorem d44 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 44) = some (.Push .PUSH1, some (.ofNat 4, 1)) := by dec_tac 0x60, .Push .PUSH1
+    decode code (.ofNat 44) = some (.Push .PUSH1, some (.ofNat 105, 1)) := by dec_tac 0x60, .Push .PUSH1
 
 theorem d46 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 46) = some (.CALLDATALOAD, none) := by dec_tac 0x35, .CALLDATALOAD
+    decode code (.ofNat 46) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
 
-theorem d47 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 32 < 2^16) :
-    decode code (.ofNat 47) = some (.Push .PUSH2, some (.ofNat (pl + sl), 2)) := by dec_tac 0x61, .Push .PUSH2
+theorem d47 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 47) = some (.CODECOPY, none) := by dec_tac 0x39, .CODECOPY
+
+theorem d48 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 48) = some (.Push .PUSH1, some (.ofNat 32, 1)) := by dec_tac 0x60, .Push .PUSH1
 
 theorem d50 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 50) = some (.MSTORE, none) := by dec_tac 0x52, .MSTORE
+    decode code (.ofNat 50) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
 
-theorem d51 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 32 < 2^16) :
-    decode code (.ofNat 51) = some (.Push .PUSH2, some (.ofNat sl, 2)) := by dec_tac 0x61, .Push .PUSH2
+theorem d51 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 64 < 2^16) :
+    decode code (.ofNat 51) = some (.Push .PUSH2, some (.ofNat (pl + (32 + sl) + 32), 2)) := by dec_tac 0x61, .Push .PUSH2
 
 theorem d54 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 54) = some (.DUP2, none) := by dec_tac 0x81, .DUP2
+    decode code (.ofNat 54) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
 
-theorem d55 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 32 < 2^16) :
-    decode code (.ofNat 55) = some (.Push .PUSH2, some (.ofNat pl, 2)) := by dec_tac 0x61, .Push .PUSH2
+theorem d55 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 55) = some (.Push .PUSH20, some (.ofNat 0x1111111111111111111111111111111111111111, 20)) := by dec_tac 0x73, .Push .PUSH20
 
-theorem d58 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 58) = some (.CALLDATACOPY, none) := by dec_tac 0x37, .CALLDATACOPY
+theorem d76 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 76) = some (.GAS, none) := by dec_tac 0x5a, .GAS
 
-theorem d59 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 32 < 2^16) :
-    decode code (.ofNat 59) = some (.Push .PUSH2, some (.ofNat pl, 2)) := by dec_tac 0x61, .Push .PUSH2
+theorem d77 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 77) = some (.STATICCALL, none) := by dec_tac 0xfa, .STATICCALL
 
-theorem d62 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 62) = some (.Push .PUSH1, some (.ofNat 123, 1)) := by dec_tac 0x60, .Push .PUSH1
+theorem d78 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 78) = some (.Push .PUSH1, some (.ofNat 1, 1)) := by dec_tac 0x60, .Push .PUSH1
 
-theorem d64 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 64) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
+theorem d80 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 80) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
 
-theorem d65 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 65) = some (.CODECOPY, none) := by dec_tac 0x39, .CODECOPY
+theorem d81 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 81) = some (.MLOAD, none) := by dec_tac 0x51, .MLOAD
 
-theorem d66 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 66) = some (.Push .PUSH1, some (.ofNat 32, 1)) := by dec_tac 0x60, .Push .PUSH1
+theorem d82 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 82) = some (.EQ, none) := by dec_tac 0x14, .EQ
 
-theorem d68 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 68) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
+theorem d83 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 83) = some (.Push .PUSH1, some (.ofNat 32, 1)) := by dec_tac 0x60, .Push .PUSH1
 
-theorem d69 (hc : bl code = templateList sl pl ++ P) (hb : pl + sl + 32 < 2^16) :
-    decode code (.ofNat 69) = some (.Push .PUSH2, some (.ofNat (pl + sl + 32), 2)) := by dec_tac 0x61, .Push .PUSH2
+theorem d85 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 85) = some (.RETURNDATASIZE, none) := by dec_tac 0x3d, .RETURNDATASIZE
 
-theorem d72 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 72) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
+theorem d86 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 86) = some (.EQ, none) := by dec_tac 0x14, .EQ
 
-theorem d73 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 73) = some (.Push .PUSH20, some (.ofNat 0x1111111111111111111111111111111111111111, 20)) := by dec_tac 0x73, .Push .PUSH20
+theorem d87 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 87) = some (.AND, none) := by dec_tac 0x16, .AND
 
-theorem d94 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 94) = some (.GAS, none) := by dec_tac 0x5a, .GAS
+theorem d88 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 88) = some (.DUP2, none) := by dec_tac 0x81, .DUP2
+
+theorem d89 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 89) = some (.AND, none) := by dec_tac 0x16, .AND
+
+theorem d90 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 90) = some (.Push .PUSH4, some (.ofNat 0x1626ba7e, 4)) := by dec_tac 0x63, .Push .PUSH4
 
 theorem d95 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 95) = some (.STATICCALL, none) := by dec_tac 0xfa, .STATICCALL
+    decode code (.ofNat 95) = some (.Push .PUSH1, some (.ofNat 224, 1)) := by dec_tac 0x60, .Push .PUSH1
 
-theorem d96 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 96) = some (.Push .PUSH1, some (.ofNat 1, 1)) := by dec_tac 0x60, .Push .PUSH1
+theorem d97 (hc : bl code = templateList sl pl ++ P) :
+    decode code (.ofNat 97) = some (.SHL, none) := by dec_tac 0x1b, .SHL
 
 theorem d98 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 98) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
+    decode code (.ofNat 98) = some (.MUL, none) := by dec_tac 0x2, .MUL
 
 theorem d99 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 99) = some (.MLOAD, none) := by dec_tac 0x51, .MLOAD
+    decode code (.ofNat 99) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
 
 theorem d100 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 100) = some (.EQ, none) := by dec_tac 0x14, .EQ
+    decode code (.ofNat 100) = some (.MSTORE, none) := by dec_tac 0x52, .MSTORE
 
 theorem d101 (hc : bl code = templateList sl pl ++ P) :
     decode code (.ofNat 101) = some (.Push .PUSH1, some (.ofNat 32, 1)) := by dec_tac 0x60, .Push .PUSH1
 
 theorem d103 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 103) = some (.RETURNDATASIZE, none) := by dec_tac 0x3d, .RETURNDATASIZE
+    decode code (.ofNat 103) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
 
 theorem d104 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 104) = some (.EQ, none) := by dec_tac 0x14, .EQ
-
-theorem d105 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 105) = some (.AND, none) := by dec_tac 0x16, .AND
-
-theorem d106 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 106) = some (.DUP2, none) := by dec_tac 0x81, .DUP2
-
-theorem d107 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 107) = some (.AND, none) := by dec_tac 0x16, .AND
-
-theorem d108 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 108) = some (.Push .PUSH4, some (.ofNat 0x1626ba7e, 4)) := by dec_tac 0x63, .Push .PUSH4
-
-theorem d113 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 113) = some (.Push .PUSH1, some (.ofNat 224, 1)) := by dec_tac 0x60, .Push .PUSH1
-
-theorem d115 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 115) = some (.SHL, none) := by dec_tac 0x1b, .SHL
-
-theorem d116 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 116) = some (.MUL, none) := by dec_tac 0x2, .MUL
-
-theorem d117 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 117) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
-
-theorem d118 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 118) = some (.MSTORE, none) := by dec_tac 0x52, .MSTORE
-
-theorem d119 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 119) = some (.Push .PUSH1, some (.ofNat 32, 1)) := by dec_tac 0x60, .Push .PUSH1
-
-theorem d121 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 121) = some (.Push .PUSH0, none) := by dec_tac 0x5f, .Push .PUSH0
-
-theorem d122 (hc : bl code = templateList sl pl ++ P) :
-    decode code (.ofNat 122) = some (.RETURN, none) := by dec_tac 0xf3, .RETURN
+    decode code (.ofNat 104) = some (.RETURN, none) := by dec_tac 0xf3, .RETURN
 
 end QuillProof

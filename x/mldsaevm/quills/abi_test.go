@@ -173,6 +173,14 @@ func quillABIEncodingsProp(t require.TestingT, deploy deployFunc) func(*rapid.T)
 			"length of at least 2^64": func() {
 				enc.length = drawAtLeast2To64(t, "length")
 			},
+			"length with non-zero most-significant byte": func() {
+				// Only the most-significant byte differs from the signature's
+				// length, so a Quill that overwrote it when writing the
+				// precompile input would have the precompile accept.
+				msb := mldsatest.NotEqual(t, rapid.Byte(), 0, "most-significant byte")
+				enc.length.SetUint64(uint64(sigLen))
+				enc.length[3] |= uint64(msb) << 56
+			},
 			"truncated before signature": func() {
 				full := enc.calldata()
 				truncated = full[:rapid.IntRange(len(isValidSignatureABI.ID), enc.sigPos()-1).Draw(t, "truncate")]

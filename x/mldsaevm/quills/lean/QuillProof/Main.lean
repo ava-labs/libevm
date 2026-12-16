@@ -111,10 +111,10 @@ theorem out_eq (M : ℕ → UInt8) (v : UInt256) :
   rw [if_pos ⟨by omega, by simp at h1; omega⟩]
   simp [pv, List.getElem?_eq_getElem h2]
 
-theorem input_eq (T Pf Cd H : List UInt8) (pl sl p : ℕ) (hT : T.length = 123) (hPf : Pf.length = pl)
+theorem input_eq (T Pf Cd H : List UInt8) (pl sl p : ℕ) (hT : T.length = 105) (hPf : Pf.length = pl)
     (hH : H.length = 32) :
     (List.range (pl + sl + 32)).map
-        (wmem (wmem (wmem (fun _ => 0) H 0 (pl + sl) 32) Cd p pl sl) (T ++ Pf) 123 0 pl)
+        (wmem (wmem (wmem (fun _ => 0) H 0 (pl + sl) 32) Cd p pl sl) (T ++ Pf) 105 0 pl)
       = Pf ++ slice Cd p sl ++ H := by
   apply List.ext_getElem
   · simp [hPf, hH]; omega
@@ -140,16 +140,14 @@ def entryOk (I : ExecutionEnv .EVM) : UInt256 :=
   UInt256.land (UInt256.isZero I.weiValue)
     (UInt256.eq (UInt256.shiftRight (cdWord I.calldata 0) (.ofNat 224)) selector)
 
-/-- Offset of the signature's payload in calldata, from its ABI head. -/
-def sigPos (I : ExecutionEnv .EVM) : UInt256 := .ofNat 36 + cdWord I.calldata 36
+/-- Offset in calldata of the signature's ABI length word, from its ABI head;
+the signature immediately follows it. -/
+def lenPos (I : ExecutionEnv .EVM) : UInt256 := .ofNat 4 + cdWord I.calldata 36
 
-/-- Non-zero iff the ABI length of the signature is `sigLen`. -/
-def lenOk (I : ExecutionEnv .EVM) (sigLen : ℕ) : UInt256 :=
-  UInt256.eq (cdWord I.calldata (sigPos I - .ofNat 32).toNat) (.ofNat sigLen)
-
-/-- The precompile's input: `inputPrefix ‖ signature ‖ hash`. -/
+/-- The precompile's input: `inputPrefix ‖ length ‖ signature ‖ hash`, where
+`length ‖ signature` is the `32 + sigLen` bytes at `lenPos`. -/
 def precompileInput (I : ExecutionEnv .EVM) (sigLen : ℕ) (pfx : ByteArray) : ByteArray :=
-  ⟨⟨bl pfx ++ slice (bl I.calldata) (sigPos I).toNat sigLen ++ bl (cdWord I.calldata 4).toByteArray⟩⟩
+  ⟨⟨bl pfx ++ slice (bl I.calldata) (lenPos I).toNat (32 + sigLen) ++ bl (cdWord I.calldata 4).toByteArray⟩⟩
 
 set_option hygiene false in
 macro "run" d:term : tactic => `(tactic|
@@ -160,7 +158,7 @@ macro "bnd" : tactic => `(tactic|
 
 set_option maxHeartbeats 4000000 in
 theorem quill (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl : 0 < sl) (hpl0 : 0 < pl)
-    (hb : pl + sl + 32 < 2^16)
+    (hb : pl + sl + 64 < 2^16)
     (s : EVM.State) (hc : bl s.executionEnv.code = templateList sl pl ++ bl pfx)
     (hpc : s.pc = .ofNat 0) (hstk : s.stack = []) (hmem : bl s.memory = []) (haw : s.activeWords = ⟨0⟩)
     {f vj r} (h : X f vj s = .ok r) :
@@ -168,9 +166,8 @@ theorem quill (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl 
     | .revert _ _ => entryOk s.executionEnv = ⟨0⟩
     | .success s' o => entryOk s.executionEnv ≠ ⟨0⟩ ∧
         ∃ b : Bool, o = (if b then magic else ⟨0⟩).toByteArray ∧
-          (b → lenOk s.executionEnv sl ≠ ⟨0⟩ ∧
-            mldsaVerify (precompileInput s.executionEnv sl pfx) = true) ∧
-          (lenOk s.executionEnv sl ≠ ⟨0⟩ → (b ↔ s'.returnData ≠ .empty)) := by
+          (b → mldsaVerify (precompileInput s.executionEnv sl pfx) = true) ∧
+          (b ↔ s'.returnData ≠ .empty) := by
   generalize hI : s.executionEnv = I at hc ⊢
   have hH : Holds I s 0 [] (fun _ => 0) s.returnData :=
     ⟨hI, hpc, hstk, fun i => by simp [hmem, pv], by simp [hmem], by simp [hmem, haw, toNat_zero], rfl⟩
@@ -197,68 +194,46 @@ theorem quill (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl 
   run d20 hc; have hH := op_jumpdest hH hs
   run d21 hc; have hH := op_push (by decide) hH hs
   run d23 hc; have hH := op_calldataload hH hs
-  run d24 hc; have hH := op_push (by decide) hH hs
-  run d26 hc; have hH := op_add hH hs
-  run (d27 hc hb); have hH := op_push (by decide) hH hs
-  run d30 hc; have hH := op_push (by decide) hH hs
-  run d32 hc; have hH := op_dup3 hH hs
-  run d33 hc; have hH := op_sub hH hs
-  run d34 hc; have hH := op_calldataload hH hs
-  run d35 hc; have hH := op_eq hH hs
-  run d36 hc; have hH := op_push (by decide) hH hs
-  run d38 hc; have hH := op_jumpi rfl hH hs
-  change Holds I s (if lenOk I sl ≠ ⟨0⟩ then 43 else 38 + 1) [sigPos I] _ _ at hH
-  by_cases hl : lenOk I sl = ⟨0⟩
-  · rw [if_neg (not_not.mpr hl)] at hH
-    run d39 hc; have hH := op_push (by decide) hH hs
-    run d41 hc; have hH := op_push0 hH hs
-    obtain ⟨f, c, g, s', hs, rfl⟩ := halt_run hH (d42 hc) (by decide) h
-    have ho := (op_return hH (by decide) hs).1
-    refine ⟨he, false, ba_ext ?_, by simp, fun h => absurd hl h⟩
-    rw [ho]
-    simp only [Bool.false_eq_true, if_false, bl_zero_toByteArray]
-    rfl
-  rw [if_pos hl] at hH
-  run d43 hc; have hH := op_jumpdest hH hs
+  run (d24 hc hb); have hH := op_push (by decide) hH hs
+  run d27 hc; have hH := op_mstore hH (by bnd) hs
+  run (d28 hc hb); have hH := op_push (by decide) hH hs
+  run d31 hc; have hH := op_push (by decide) hH hs
+  run d33 hc; have hH := op_calldataload hH hs
+  run d34 hc; have hH := op_push (by decide) hH hs
+  run d36 hc; have hH := op_add hH hs
+  run (d37 hc hb); have hH := op_push (by decide) hH hs
+  run d40 hc; have hH := op_calldatacopy hH (by bnd) (by bnd) hs
+  run (d41 hc hb); have hH := op_push (by decide) hH hs
   run d44 hc; have hH := op_push (by decide) hH hs
-  run d46 hc; have hH := op_calldataload hH hs
-  run (d47 hc hb); have hH := op_push (by decide) hH hs
-  run d50 hc; have hH := op_mstore hH (by bnd) hs
+  run d46 hc; have hH := op_push0 hH hs
+  run d47 hc; have hH := op_codecopy hH (by bnd) (by bnd) hs
+  run d48 hc; have hH := op_push (by decide) hH hs
+  run d50 hc; have hH := op_push0 hH hs
   run (d51 hc hb); have hH := op_push (by decide) hH hs
-  run d54 hc; have hH := op_dup2 hH hs
-  run (d55 hc hb); have hH := op_push (by decide) hH hs
-  run d58 hc; have hH := op_calldatacopy hH (by bnd) (by bnd) hs
-  run (d59 hc hb); have hH := op_push (by decide) hH hs
-  run d62 hc; have hH := op_push (by decide) hH hs
-  run d64 hc; have hH := op_push0 hH hs
-  run d65 hc; have hH := op_codecopy hH (by bnd) (by bnd) hs
-  run d66 hc; have hH := op_push (by decide) hH hs
-  run d68 hc; have hH := op_push0 hH hs
-  run (d69 hc hb); have hH := op_push (by decide) hH hs
-  run d72 hc; have hH := op_push0 hH hs
-  run d73 hc; have hH := op_push (by decide) hH hs
-  run d94 hc; obtain ⟨gas, hH⟩ := op_gas hH hs
-  run d95 hc
+  run d54 hc; have hH := op_push0 hH hs
+  run d55 hc; have hH := op_push (by decide) hH hs
+  run d76 hc; obtain ⟨gas, hH⟩ := op_gas hH hs
+  run d77 hc
   obtain ⟨x, o, M, hH, hx01, hxo, hM⟩ := op_staticcall hH (by decide) rfl rfl rfl (by bnd) (by bnd) hs
-  run d96 hc; have hH := op_push (by decide) hH hs
-  run d98 hc; have hH := op_push0 hH hs
-  run d99 hc; have hH := op_mload hH (by bnd) hs
-  run d100 hc; have hH := op_eq hH hs
+  run d78 hc; have hH := op_push (by decide) hH hs
+  run d80 hc; have hH := op_push0 hH hs
+  run d81 hc; have hH := op_mload hH (by bnd) hs
+  run d82 hc; have hH := op_eq hH hs
+  run d83 hc; have hH := op_push (by decide) hH hs
+  run d85 hc; have hH := op_returndatasize hH hs
+  run d86 hc; have hH := op_eq hH hs
+  run d87 hc; have hH := op_and hH hs
+  run d88 hc; have hH := op_dup2 hH hs
+  run d89 hc; have hH := op_and hH hs
+  run d90 hc; have hH := op_push (by decide) hH hs
+  run d95 hc; have hH := op_push (by decide) hH hs
+  run d97 hc; have hH := op_shl hH hs
+  run d98 hc; have hH := op_mul hH hs
+  run d99 hc; have hH := op_push0 hH hs
+  run d100 hc; have hH := op_mstore hH (by bnd) hs
   run d101 hc; have hH := op_push (by decide) hH hs
-  run d103 hc; have hH := op_returndatasize hH hs
-  run d104 hc; have hH := op_eq hH hs
-  run d105 hc; have hH := op_and hH hs
-  run d106 hc; have hH := op_dup2 hH hs
-  run d107 hc; have hH := op_and hH hs
-  run d108 hc; have hH := op_push (by decide) hH hs
-  run d113 hc; have hH := op_push (by decide) hH hs
-  run d115 hc; have hH := op_shl hH hs
-  run d116 hc; have hH := op_mul hH hs
-  run d117 hc; have hH := op_push0 hH hs
-  run d118 hc; have hH := op_mstore hH (by bnd) hs
-  run d119 hc; have hH := op_push (by decide) hH hs
-  run d121 hc; have hH := op_push0 hH hs
-  obtain ⟨f, c, g, s', hs, rfl⟩ := halt_run hH (d122 hc) (by decide) h
+  run d103 hc; have hH := op_push0 hH hs
+  obtain ⟨f, c, g, s', hs, rfl⟩ := halt_run hH (d104 hc) (by decide) h
   obtain ⟨ho, hrd⟩ := op_return hH (by bnd) hs
   simp (disch := omega) only [toNat_zero, toNat_ofNat_small, Nat.zero_add] at ho hxo
   rw [out_eq] at ho
@@ -267,7 +242,7 @@ theorem quill (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl 
   obtain ⟨b, hw, hb', hb''⟩ := result_word x
     (.ofNat (fromBytesBigEndian ((List.range 32).map fun k => M (UInt256.toNat ⟨0⟩ + k))))
     (UInt256.ofNat o.size)
-  refine ⟨he, b, ba_ext (ho.trans (congrArg (fun v => bl v.toByteArray) hw)), fun hb1 => ⟨hl, ?_⟩, fun _ => ?_⟩
+  refine ⟨he, b, ba_ext (ho.trans (congrArg (fun v => bl v.toByteArray) hw)), fun hb1 => ?_, ?_⟩
   · obtain ⟨hx0, hos⟩ := hb' hb1
     rw [if_neg hx0] at hxo
     unfold mldsaOut at hxo

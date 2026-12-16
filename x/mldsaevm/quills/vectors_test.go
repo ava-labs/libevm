@@ -190,7 +190,7 @@ func TestVectors(t *testing.T) {
 			t.Run("precompile", func(t *testing.T) {
 				// Built without [mldsaevm.Input], which rejects invalid
 				// lengths that the precompile MUST also reject.
-				input := slices.Concat([]byte{sel}, pub, []byte{byte(len(ctx))}, ctx, sig, msg)
+				input := slices.Concat([]byte{sel}, pub, lengthWord(len(ctx)), ctx, lengthWord(len(sig)), sig, msg)
 				got, _, err := evm.StaticCall(caller, precompileAddr, input, 30e6)
 				if hv.Valid {
 					mldsatest.RequirePrecompileAcceptSig(t, got, err, "precompile verifying valid vector")
