@@ -163,7 +163,7 @@ theorem quill (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl 
     (hpc : s.pc = .ofNat 0) (hstk : s.stack = []) (hmem : bl s.memory = []) (haw : s.activeWords = ⟨0⟩)
     {f vj r} (h : X f vj s = .ok r) :
     match r with
-    | .revert _ _ => entryOk s.executionEnv = ⟨0⟩
+    | .revert _ o => entryOk s.executionEnv = ⟨0⟩ ∧ o = .empty
     | .success s' o => entryOk s.executionEnv ≠ ⟨0⟩ ∧
         ∃ b : Bool, o = (if b then magic else ⟨0⟩).toByteArray ∧
           (b → mldsaVerify (precompileInput s.executionEnv sl pfx) = true) ∧
@@ -189,7 +189,7 @@ theorem quill (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl 
     run d17 hc; have hH := op_push0 hH hs
     run d18 hc; have hH := op_push0 hH hs
     obtain ⟨f, c, g, s, hs, rfl⟩ := halt_run hH (d19 hc) (by decide) h
-    exact he
+    exact ⟨he, ba_ext (by rw [op_revert hH (by decide) hs]; rfl)⟩
   rw [if_pos he] at hH
   run d20 hc; have hH := op_jumpdest hH hs
   run d21 hc; have hH := op_push (by decide) hH hs

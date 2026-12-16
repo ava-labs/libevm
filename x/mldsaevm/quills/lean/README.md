@@ -8,7 +8,7 @@ The proof is of the bytecode itself, not of the SpecOps source: EVMYulLean's int
 
 If the following hold then the guarantees below hold.
 
-1. The Lean 4 kernel is sound. The main theorem uses only Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`); `build.sh` checks this.
+1. The Lean 4 kernel is sound. The theorem uses only Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`); `build.sh` checks this.
 2. EVMYulLean, at the pinned commit, is a faithful model of the EVM.
 3. [`evmyullean.patch`](./evmyullean.patch) faithfully models the ML-DSA precompile (see [Modelling](#modelling)).
 4. The template in [`Template.lean`](./QuillProof/Template.lean) equals the SpecOps output (see [Not proven](#not-proven)).
@@ -23,59 +23,46 @@ Let $\ell_s$ be the signature length and $\ell_p$ the prefix length for the para
 \mathit{pfx} = v \parallel \mathit{pk} \parallel c \parallel \mathit{context}, \qquad |\mathit{pfx}| = \ell_p,
 ```
 
-where $c$ is the length of $\mathit{context}$ as a 32-byte word. The executing code is $\mathit{template}(\ell_s, \ell_p) \parallel \mathit{pfx}$, with $0 < \ell_s$, $0 < \ell_p$ and $\ell_p + \ell_s + 64 < 2^{16}$. Execution starts at $pc = 0$ with an empty stack and empty memory. Fuel and the set of valid jump destinations are arbitrary.
+where $c$ is the length of $\mathit{context}$ as a 32-byte word.
+
+1. The executing code is $\mathit{template}(\ell_s, \ell_p) \parallel \mathit{pfx}$, with $0 < \ell_s$, $0 < \ell_p$ and $\ell_p + \ell_s + 64 < 2^{16}$ (true for every parameter set).
+2. Execution starts at $pc = 0$ with an empty stack and empty memory, as every call does.
+3. Offset 20 is in the set of valid jump destinations. It is the template's only `JUMPDEST` (`0x5b`), and no earlier `PUSH` immediate covers it (`PUSH4` at 0 covers bytes 1–4; `PUSH1` at 7 and 14 cover bytes 8 and 15).
+4. EVMYulLean's fuel is at least 54. Fuel is a Lean device to make the interpreter terminate, not part of the EVM.
 
 ### Definitions
 
-Let $D$ be the calldata, read with zero padding past its end, $D[i, n]$ the $n$ bytes at offset $i$, and $W(i) = D[i, 32]$ as a big-endian word. Let $V$ be the precompile's verification function.
+Let $D$ be the calldata, read with zero padding past its end, $D[i, n]$ the $n$ bytes at offset $i$, and $W(i) = D[i, 32]$ as a big-endian word. Let $V$ be the precompile's verification function and $\mathit{gas}$ its price. Let $g$ be the Quill's starting gas and $d$ its call depth.
 
 ```math
 \begin{aligned}
 \mathit{selector} &= \texttt{0x1626ba7e} & \mathit{magic} &= \mathit{selector} \ll 224 \\
 \mathit{entryOk} &\iff \mathit{callvalue} = 0 \land W(0) \gg 224 = \mathit{selector} \\
 \mathit{lenPos} &= 4 + W(36) \pmod{2^{256}} \\
-\mathit{input} &= \mathit{pfx} \parallel D[\mathit{lenPos}, 32 + \ell_s] \parallel W(4)
+\mathit{input} &= \mathit{pfx} \parallel D[\mathit{lenPos}, 32 + \ell_s] \parallel W(4) \\
+w &= \lceil (\ell_p + \ell_s + 64) / 32 \rceil \qquad m = \mathit{gas}(\mathit{input}) \\
+G &= 98 + 3w + \lfloor w^2 / 512 \rfloor + 3 \lceil (32 + \ell_s) / 32 \rceil + 3 \lceil \ell_p / 32 \rceil + 2600 + m + \lfloor m / 63 \rfloor + 1 + 52
 \end{aligned}
 ```
 
 $W(4)$ is the `hash` argument of `isValidSignature(bytes32 hash, bytes signature)`, and $\mathit{lenPos}$ is the ABI offset of `signature`'s length word, which its bytes immediately follow. $D[\mathit{lenPos}, 32 + \ell_s]$ is therefore the length word followed by $\ell_s$ bytes of `signature`, as the precompile expects; the precompile rejects input whose signature length isn't $\ell_s$, so the Quill doesn't check it.
 
-### Statement (`QuillProof.quill`)
+$G$ is the gas the Quill's own instructions use (memory of $w$ words, the two copies, 2600 for a cold access to the precompile's address, and 98 + 52 for the rest) plus enough to forward $m$ to the precompile under the 63/64 rule.
 
-If execution ends without an exceptional halt, then exactly one of the following holds.
+### Statement (`QuillProof.quill_spec`)
 
-1. It reverts, and $\lnot \mathit{entryOk}$.
-2. It returns output $o$ with final return-data buffer $R$, $\mathit{entryOk}$ holds, and for some boolean $b$:
-
-```math
-\begin{aligned}
-o &= \begin{cases} \mathit{magic} & b \\ 0 & \lnot b \end{cases} \quad \text{(as a 32-byte word)} \\
-b &\implies V(\mathit{input}) \\
-b &\iff R \neq \varepsilon
-\end{aligned}
-```
-
-$R$ is the precompile call's return data, which RETURN leaves unchanged.
-
-### Precompile call (`QuillProof.call_mldsa`)
-
-For a `STATICCALL` to the precompile that returns status $x$:
-
-```math
-\begin{aligned}
-x &\in \{0, 1\} \\
-R &= \begin{cases} \varepsilon & x = 0 \\ \mathit{out}(\mathit{in}) & x = 1 \end{cases}
-\qquad \mathit{out}(\mathit{in}) = \begin{cases} 1 \text{ (32-byte word)} & V(\mathit{in}) \\ \varepsilon & \lnot V(\mathit{in}) \end{cases} \\
-x = 0 &\implies \mathit{depth} \geq 1024 \lor g_\text{forwarded} < \mathit{gas}(\mathit{in})
-\end{aligned}
-```
+1. **If execution completes** (no exceptional halt), exactly one of:
+   1. it reverts with empty data, and $\lnot \mathit{entryOk}$;
+   2. it returns $o$, $\mathit{entryOk}$ holds, and for some boolean $b$, $o = \mathit{magic}$ if $b$ and 32 zero bytes otherwise, with $b \implies V(\mathit{input})$.
+2. **If $\lnot \mathit{entryOk}$ and $g \geq 42$**, it completes and reverts with empty data.
+3. **If $\mathit{entryOk}$, $d < 1024$ and $g \geq G$**, it completes and returns $\mathit{magic}$ if $V(\mathit{input})$, and 32 zero bytes otherwise.
 
 ## Guarantees
 
-1. **No false positives.** `magic` is returned only if $V$ accepts $\mathit{input}$, which includes the signature's ABI length word. $\mathit{input}$ is a function of the code (hence of $\mathit{pk}$ and $\mathit{context}$) and of the calldata only; no other state can influence it.
-2. **No false negatives except for depth or gas.** Composing the two theorems: if $\mathit{entryOk} \land V(\mathit{input})$, then the result is `magic` unless the call depth was at least 1024 or the gas forwarded to the precompile was below its price.
-3. **Output shape.** A successful call returns exactly `magic` or 32 zero bytes; it never returns anything else.
-4. **Reverts.** The code reverts only on a wrong selector or non-zero call value, and never reverts otherwise.
+1. **No false positives.** `magic` is returned only if $V$ accepts $\mathit{input}$ (1.2), whatever the gas or depth. $\mathit{input}$ is a function of the code (hence of $\mathit{pk}$ and $\mathit{context}$) and of the calldata only; no other state can influence it.
+2. **No false negatives except for depth or gas.** If $\mathit{entryOk}$ and $V(\mathit{input})$, then `magic` is returned whenever $d < 1024$ and $g \geq G$ (3).
+3. **Output shape.** Execution that completes returns exactly `magic` or 32 zero bytes, or reverts with empty data (1).
+4. **Reverts.** The code reverts only on a wrong selector or non-zero call value (1.1), and then always does given 42 gas (2).
 
 ## Modelling
 
@@ -86,10 +73,8 @@ x = 0 &\implies \mathit{depth} \geq 1024 \lor g_\text{forwarded} < \mathit{gas}(
 
 ## Not proven
 
-1. **Liveness.** That execution completes given enough gas. EVMYulLean's fuel is a model artefact and exceptional halts (e.g. out of gas) are outside the statement.
-2. **Jump validity.** That the `JUMPDEST` is a valid destination. Planned as a Go test.
-3. **Template = SpecOps output.** The template is parameterised over $\ell_s$ and $\ell_p$ (five `PUSH2` immediates). Planned as a Go test over every parameter set and context length.
-4. **Init code.** Only the runtime code is proven.
+1. **Template = SpecOps output.** The template is parameterised over $\ell_s$ and $\ell_p$ (five `PUSH2` immediates). Planned as a Go test over every parameter set and context length.
+2. **Init code.** Only the runtime code is proven.
 
 ## Files
 
@@ -101,7 +86,9 @@ x = 0 &\implies \mathit{depth} \geq 1024 \lor g_\text{forwarded} < \mathit{gas}(
 | [`QuillProof/Ops.lean`](./QuillProof/Ops.lean) | The invariant `Holds` and the effect of each instruction on it. |
 | [`QuillProof/Call.lean`](./QuillProof/Call.lean) | The precompile call (`call_mldsa`, `op_staticcall`). |
 | [`QuillProof/Exec.lean`](./QuillProof/Exec.lean) | The interpreter loop `X` restated for stepping, including its exceptional-halt checks. |
-| [`QuillProof/Main.lean`](./QuillProof/Main.lean) | Definitions above and the theorem `quill`. |
+| [`QuillProof/Main.lean`](./QuillProof/Main.lean) | Definitions above, and `quill`: what a completed execution returns. |
+| [`QuillProof/Gas.lean`](./QuillProof/Gas.lean) | Gas-checked steps of `X`, including the precompile call (`fwd_call`). |
+| [`QuillProof/Live.lean`](./QuillProof/Live.lean) | `quill_fwd`: execution completes given enough gas; `quill_spec`: the statement above. |
 | [`evmyullean.patch`](./evmyullean.patch) | Changes to EVMYulLean. |
 
 ## Building
@@ -110,4 +97,4 @@ x = 0 &\implies \mathit{depth} \geq 1024 \lor g_\text{forwarded} < \mathit{gas}(
 ./build.sh [work-dir]
 ```
 
-Clones EVMYulLean at the pinned commit into `work-dir` (default `.build`), applies the patch, builds the proof and checks the axioms of `QuillProof.quill`. Requires the Lean toolchain named in EVMYulLean's `lean-toolchain`.
+Clones EVMYulLean at the pinned commit into `work-dir` (default `.build`), applies the patch, builds the proof and checks the axioms of `QuillProof.quill_spec`. Requires the Lean toolchain named in EVMYulLean's `lean-toolchain`.

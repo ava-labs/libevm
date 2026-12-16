@@ -26,6 +26,6 @@ cp -r "${here}/QuillProof" "${here}/QuillProof.lean" .
 lake exe cache get || true
 lake build QuillProof
 
-axioms="$(echo $'import QuillProof\n#print axioms QuillProof.quill' | lake env lean --stdin)"
+axioms="$(echo $'import QuillProof\n#print axioms QuillProof.quill_spec' | lake env lean --stdin)"
 echo "${axioms}"
-[ "${axioms}" = "'QuillProof.quill' depends on axioms: [propext, Classical.choice, Quot.sound]" ]
+[ "${axioms}" = "'QuillProof.quill_spec' depends on axioms: [propext, Classical.choice, Quot.sound]" ]
