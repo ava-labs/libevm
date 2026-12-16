@@ -42,11 +42,17 @@ import (
 //   - all remaining bytes: the message.
 //
 // Lengths are big-endian 32-byte words, as in both ABI encoding and Solidity's
-// in-memory representation of `bytes`, so Solidity can build input with
-// `abi.encodePacked(v, pk, context.length, context, sig.length, sig, msg)`. The
-// explicit signature length makes the boundary between signature and message
-// unambiguous: input that moves bytes across it is rejected instead of being
-// verified as a different split of the same bytes.
+// in-memory representation of `bytes`. The explicit signature length makes the
+// boundary between signature and message unambiguous: input that moves bytes
+// across it is rejected instead of being verified as a different split of the
+// same bytes.
+//
+// The public key has no length as it is determined by the selector. Callers
+// MUST therefore check that the public key's length is p, otherwise a missing
+// or short key, e.g. from an uninitialised value, would be completed by the
+// bytes that follow it, including the signature. Solidity callers SHOULD use
+// `MLDSA.input()` from MLDSA.sol, in this package's directory, which performs
+// the check.
 //
 // If the signature is valid, Run returns a 32-byte word equal to 1, otherwise
 // it returns empty output. Verification is that of FIPS 204 except that no

@@ -47,7 +47,23 @@ Input is a plain concatenation of fixed- and length-prefixed fields; there is no
 | `sig` | `s` | Signature |
 | `msg` | remainder | The signed message |
 
-Lengths are big-endian 32-byte words, which is how both the ABI and Solidity's in-memory `bytes` encode them, so Solidity can build input with `abi.encodePacked(v, pk, context.length, context, sig.length, sig, msg)`. A context length can't be silently truncated, as it could if it had to be cast to a single byte. The explicit signature length makes the boundary between signature and message unambiguous: a signature of any other length is rejected, so bytes can't be moved across the boundary to have a signature accepted for a message other than the one signed.
+Lengths are big-endian 32-byte words, which is how both the ABI and Solidity's in-memory `bytes` encode them. A context length can't be silently truncated, as it could if it had to be cast to a single byte. The explicit signature length makes the boundary between signature and message unambiguous: a signature of any other length is rejected, so bytes can't be moved across the boundary to have a signature accepted for a message other than the one signed.
+
+A field has a length if it is controlled by an attacker, or if its length varies. The public key and context are controlled by the account owner, but only the context varies in length: the public key's length is determined by `v`, so it has none. The signature's length is also determined by `v`, but the signature is controlled by an attacker, so it has one. This moves the length check that every user of the precompile needs, such as the [Quill's](#quills), into the precompile itself.
+
+[`MLDSA.sol`](./MLDSA.sol) is a Solidity library that builds input from a public key, context, signature, and message, inferring `v` from the length of the public key:
+
+```solidity
+import "./MLDSA.sol";
+
+(bool ok, bytes memory out) = precompile.staticcall(MLDSA.input(pk, context, sig, message));
+bool valid = ok && out.length == 32 && abi.decode(out, (uint256)) == 1;
+```
+
+It reverts if the public key or context, which are expected to be under the caller's control, is invalid. A signature of the wrong length isn't checked, as the precompile rejects it like any other invalid signature.
+
+> [!IMPORTANT]
+> Callers MUST check that the public key's length is that of the parameter set selected by `v`, and SHOULD use `MLDSA.input()`, which does so. The precompile can't detect a missing or short public key, e.g. from an uninitialised value, because the bytes that follow it, including the attacker-controlled signature, would complete it.
 
 Output is a 32-byte word equal to `1` if the signature is valid, otherwise empty. Verification is that of FIPS 204 except that every signature is rejected for a public key whose `t1` component is zero (see [below](#zero-public-keys)). Malformed input is treated as an invalid signature and the precompile never reverts. Empty output on failure means that calling an address without the precompile fails closed.
 
