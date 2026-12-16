@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/arr4n/shed v0.0.0-20260908170710-35e123a98127
-	github.com/arr4n/specops v1.0.0-alpha.0.20261209201526-8c37116db5dd
+	github.com/arr4n/specops v1.0.0-alpha.0.20261212102842-264413220fa9
 	github.com/c2sp/wycheproof v0.0.0-20261129191721-c0cfeee06548
 	github.com/cloudflare/circl v1.6.5
 	github.com/ethereum/go-ethereum v1.14.8
