@@ -76,17 +76,26 @@ The single exception is a public key whose `t1` component is zero, i.e. every by
 import (
 	"crypto/mldsa"
 
+	"github.com/ava-labs/libevm/common"
 	"github.com/ava-labs/libevm/core/types"
+	"github.com/ava-labs/libevm/crypto"
 	"github.com/ava-labs/libevm/x/mldsaevm/quills"
 )
 
-// Deployment
+// Deployment with CREATE2, via the deterministic deployment proxy.
+// A direct deployment with {To: nil, Data: initCode} works but is NOT
+// RECOMMENDED, as the resulting CREATE address doesn't commit to the public key.
+deployer := common.HexToAddress("0x4e59b44847b379578588920cA78FbF26c0B4956C")
 initCode, err := quills.InitCode(sk.PublicKey(), context, precompileAddress)
 tx := types.NewTx(&types.DynamicFeeTx{
-	To:   nil, // contract deployment
-	Data: initCode,
+	To:   &deployer,
+	Data: append(salt[:], initCode...),
 	// ...
 })
+
+// Address, computable without deploying
+initCodeHash, err := quills.InitCodeHash(sk.PublicKey(), context, precompileAddress)
+quill := crypto.CreateAddress2(deployer, salt, initCodeHash[:])
 
 // Signing; the message MUST be the hash passed to isValidSignature() and the
 // context MUST be the one passed to InitCode()

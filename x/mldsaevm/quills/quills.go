@@ -60,8 +60,20 @@ func InitCode(pk *mldsa.PublicKey, context string, precompile common.Address) ([
 	return initCode(runtime).Compile()
 }
 
+// InitCodeHash returns the hash of [InitCode] with the same arguments, which is
+// the hash required by [crypto.CreateAddress2] to compute the address of a
+// Quill deployed with CREATE2.
+func InitCodeHash(pk *mldsa.PublicKey, context string, precompile common.Address) (common.Hash, error) {
+	init, err := InitCode(pk, context, precompile)
+	if err != nil {
+		return common.Hash{}, err
+	}
+	return crypto.Keccak256Hash(init), nil
+}
+
 // CodeHash returns the hash of the code deployed by [InitCode] with the same
-// arguments.
+// arguments. It is NOT the hash used to compute a CREATE2 address; see
+// [InitCodeHash].
 func CodeHash(pk *mldsa.PublicKey, context string, precompile common.Address) (common.Hash, error) {
 	rt, err := runtimeCode(pk, context, precompile)
 	if err != nil {

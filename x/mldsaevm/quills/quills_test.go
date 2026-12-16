@@ -28,6 +28,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/rawdb"
 	"github.com/ethereum/go-ethereum/core/state"
 	"github.com/ethereum/go-ethereum/core/vm"
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/holiman/uint256"
 	"github.com/stretchr/testify/require"
@@ -187,6 +188,15 @@ func quillDeployedCodeProp(t require.TestingT) func(*rapid.T) {
 
 		s := mldsatest.DrawSigned(t, rapid.Just([]byte{}))
 		addr := deployInitCode(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
+
+		initHash, err := InitCodeHash(s.SK.PublicKey(), s.Context, precompileAddr)
+		require.NoErrorf(t, err, "InitCodeHash(%s public key, ...)", s.Params())
+		init, err := InitCode(s.SK.PublicKey(), s.Context, precompileAddr)
+		require.NoErrorf(t, err, "InitCode(%s public key, ...)", s.Params())
+		salt := mldsatest.GenHash.Draw(t, "salt")
+		_, addr2, _, err := evm.Create2(deployer, init, 30e6, uint256.NewInt(0), new(uint256.Int).SetBytes(salt[:]))
+		require.NoErrorf(t, err, "%T.Create2(..., InitCode(), ...)", evm)
+		require.Equalf(t, crypto.CreateAddress2(deployer.Address(), salt, initHash[:]), addr2, "crypto.CreateAddress2(deployer, salt, InitCodeHash()) vs CREATE2 address")
 
 		wantHash, err := CodeHash(s.SK.PublicKey(), s.Context, precompileAddr)
 		require.NoErrorf(t, err, "CodeHash(%s public key, ...)", s.Params())
@@ -348,6 +358,8 @@ func TestZeroPublicKey(t *testing.T) {
 		require.ErrorIsf(t, err, errZeroPublicKey, "InitCode(<zero %s public key>, ...)", params)
 		_, err = CodeHash(pk, context, precompileAddr)
 		require.ErrorIsf(t, err, errZeroPublicKey, "CodeHash(<zero %s public key>, ...)", params)
+		_, err = InitCodeHash(pk, context, precompileAddr)
+		require.ErrorIsf(t, err, errZeroPublicKey, "InitCodeHash(<zero %s public key>, ...)", params)
 	})
 }
 
