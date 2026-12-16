@@ -27,7 +27,7 @@ import (
 type slhDSA struct{}
 
 var (
-	_          = verify[slhDSA]
+	// _          = verify[slhDSA]
 	_ paramSet = slhdsaParams{}
 )
 

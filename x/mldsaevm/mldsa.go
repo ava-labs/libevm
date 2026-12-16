@@ -27,7 +27,7 @@ import (
 type mlDSA struct{}
 
 var (
-	_          = verify[mlDSA]
+	// _          = verify[mlDSA]
 	_ paramSet = mldsa.Parameters{}
 )
 
