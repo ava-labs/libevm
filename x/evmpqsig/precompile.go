@@ -162,7 +162,7 @@ const maxContextLength = 255
 // parse splits input, as described by [Precompile], into its parts. It returns
 // false if the input is malformed, including if either length word is invalid.
 // The returned `scheme` is always valid, even if the boolean is false.
-func (Precompile[S, PK, Msg, Ctx, Params]) parse(in cryptobyte.String, withPubKey bool) (out parsedInput[S, PK, Msg, Ctx, Params], scheme S, ok bool) {
+func (Precompile[S, PK, Msg, Ctx, Params]) parse(in cryptobyte.String, withPubKey bool) (out parsedInput[S, PK, Msg, Ctx, Params], scheme S, retOK bool) {
 	var (
 		sc                     S
 		sel                    byte
@@ -181,13 +181,16 @@ func (Precompile[S, PK, Msg, Ctx, Params]) parse(in cryptobyte.String, withPubKe
 	if !in.ReadBytes(&pub, params.PublicKeySize()) {
 		return out, sc, false
 	}
-	if withPubKey {
-		pk, err := sc.pk(params, pub)
-		if err != nil {
-			return out, sc, false
+	defer func() {
+		// Decoding the key with [scheme.pk] might be expensive so skip it if
+		// we're just parsing for gas price or if anything else fails.
+		if !withPubKey || !retOK {
+			return
 		}
+		pk, err := sc.pk(params, pub)
 		out.pk = pk
-	}
+		retOK = err == nil
+	}()
 
 	c, ok := readUint256(&in)
 	if !ok || !c.IsUint64() || c.Uint64() > maxContextLength {
