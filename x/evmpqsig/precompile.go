@@ -14,10 +14,11 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
+// Package evmpqsig provides post-quantum signature schemes for use in the EVM.
+// See README.md for details.
 package evmpqsig
 
 import (
-	"crypto/mldsa"
 	"encoding/binary"
 	"fmt"
 	"slices"
@@ -25,6 +26,38 @@ import (
 	"github.com/holiman/uint256"
 	"golang.org/x/crypto/cryptobyte"
 )
+
+// A Scheme is a signature scheme, such as ML-DSA (FIPS 204), that [Precompile]
+// verifies. PK is the scheme's public-key type, Msg and Ctx are its
+// representations of the message and context string, respectively, and Params
+// is its [ParamSet] type. Its methods are unexported so only this package can
+// implement it; see [MLDSA].
+//
+// The zero value MUST be ready to use and methods MUST NOT rely on persisted
+// state although they MAY cache values.
+type Scheme[PK, Msg, Ctx any, Params ParamSet] interface {
+	params(byte) (Params, bool)
+	paramSetOf(PK) (byte, Params, error)
+	ctx([]byte) Ctx
+	msg([]byte) Msg
+	pk(Params, []byte) (PK, error)
+	marshalPK(PK) ([]byte, error)
+	verify(PK, Msg, []byte, Ctx) bool
+
+	invalidInputGas() uint64
+	baseGas(Params) (uint64, bool)
+	gasPerMessageWord() uint64
+}
+
+// A ParamSet is a parameter set of a [Scheme], e.g. ML-DSA-65, and is identified
+// by the selector byte in [Precompile] input. PublicKeySize and SignatureSize
+// return the lengths, in bytes, of an encoded public key and signature,
+// respectively, and String returns the parameter set's name.
+type ParamSet interface {
+	PublicKeySize() int
+	SignatureSize() int
+	String() string
+}
 
 // Precompile is a stateless EVM precompile that verifies signatures of the
 // Scheme. It implements the libevm `vm.PrecompiledContract` interface.
@@ -56,66 +89,25 @@ import (
 // and no error is ever returned. Empty output on failure means that a call to
 // an address without the precompile fails closed.
 type Precompile[
-	Scheme scheme[PK, Msg, Ctx, Params],
+	S Scheme[PK, Msg, Ctx, Params],
 	PK, Msg, Ctx any,
-	Params paramSet,
+	Params ParamSet,
 ] struct{}
 
-// MLDSAPrecompile is the [Precompile] for ML-DSA (FIPS 204).
-//
-// The parameter-set selector is 44, 65, or 87 for ML-DSA-44, ML-DSA-65, or
-// ML-DSA-87, respectively. Solidity callers SHOULD use `MLDSA.input()` from
-// MLDSA.sol, in this package's directory, which checks the length of the public
-// key.
-//
-// Verification is that of FIPS 204 except that no signature is valid for a
-// public key for which [ZeroMLDSAPublicKey] returns true.
-//
-// See [Input] for building input.
-type MLDSAPrecompile = Precompile[
-	mlDSA,
-	*mldsa.PublicKey,
-	[]byte, // message
-	string, // context
-	mldsa.Parameters,
-]
-
-type (
-	scheme[PK, Msg, Ctx any, Params paramSet] interface {
-		params(byte) (Params, bool)
-		paramSetOf(PK) (byte, Params, error)
-		ctx([]byte) Ctx
-		msg([]byte) Msg
-		pk(Params, []byte) (PK, error)
-		marshalPK(PK) ([]byte, error)
-		verify(PK, Msg, []byte, Ctx) bool
-
-		invalidInputGas() uint64
-		baseGas(Params) (uint64, bool)
-		gasPerMessageWord() uint64
-	}
-
-	paramSet interface {
-		PublicKeySize() int
-		SignatureSize() int
-		String() string
-	}
-
-	// parsedInput is input, as described by [Precompile], split into its
-	// constituent parts. It is effectively the inverse of [input].
-	parsedInput[
-		Scheme scheme[PK, Msg, Ctx, Params],
-		PK, Msg, Ctx any,
-		Params paramSet,
-	] struct {
-		params  Params
-		pk      PK
-		context Ctx
-		sig     []byte
-		msg     Msg
-		msgLen  uint64
-	}
-)
+// parsedInput is input, as described by [Precompile], split into its
+// constituent parts. It is effectively the inverse of [input].
+type parsedInput[
+	S Scheme[PK, Msg, Ctx, Params],
+	PK, Msg, Ctx any,
+	Params ParamSet,
+] struct {
+	params  Params
+	pk      PK
+	context Ctx
+	sig     []byte
+	msg     Msg
+	msgLen  uint64
+}
 
 // wordBytes is the length of a length word in the input to [Precompile].
 const wordBytes = 32
@@ -222,19 +214,15 @@ func readUint256(in *cryptobyte.String) (x uint256.Int, ok bool) {
 	return x, true
 }
 
-// Input returns input for [MLDSAPrecompile] that verifies sig as a
-// signature over msg, with the context string, by pk.
-func Input(pk *mldsa.PublicKey, sig []byte, context string, msg []byte) ([]byte, error) {
-	return input[mlDSA](pk, sig, context, msg)
-}
-
-func input[
-	Scheme scheme[PK, Msg, Ctx, Params],
+// Input returns input for [Precompile] that verifies sig as a signature over
+// msg, constrained to the given context.
+func Input[
+	S Scheme[PK, Msg, Ctx, Params],
 	PK, Msg any,
 	Ctx interface{ ~string | ~[]byte },
-	Params paramSet,
+	Params ParamSet,
 ](pk PK, sig []byte, context Ctx, msg []byte) ([]byte, error) {
-	var sc Scheme
+	var sc S
 	sel, params, err := sc.paramSetOf(pk)
 	if err != nil {
 		return nil, err

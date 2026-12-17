@@ -44,7 +44,7 @@ func precompileProp(testing.TB) func(*rapid.T) {
 	return func(t *rapid.T) {
 		s := mldsatest.DrawSigned(t, rapid.SliceOf(rapid.Byte()))
 
-		input, err := Input(s.SK.PublicKey(), s.Sig, s.Context, s.Msg)
+		input, err := Input[MLDSA](s.SK.PublicKey(), s.Sig, s.Context, s.Msg)
 		require.NoErrorf(t, err, "Input(%s public key, ...)", s.Params())
 
 		got, err := MLDSAPrecompile{}.Run(input)

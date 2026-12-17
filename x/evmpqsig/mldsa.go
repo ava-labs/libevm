@@ -24,18 +24,34 @@ import (
 	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
 )
 
-type mlDSA struct{}
+// MLDSA is a FIPS 204 implementation of [Scheme]. The zero value is ready to
+// use.
+type MLDSA struct{}
 
-var (
-	// _          = verify[mlDSA]
-	_ paramSet = mldsa.Parameters{}
-)
+// MLDSAPrecompile is the [Precompile] for ML-DSA (FIPS 204).
+//
+// The parameter-set selector is 44, 65, or 87 for ML-DSA-44, ML-DSA-65, or
+// ML-DSA-87, respectively. Solidity callers SHOULD use `MLDSA.input()` from
+// MLDSA.sol, in this package's directory, which checks the length of the public
+// key.
+//
+// Verification is that of FIPS 204 except that no signature is valid for a
+// public key for which [ZeroMLDSAPublicKey] returns true.
+//
+// See [Input] for building input.
+type MLDSAPrecompile = Precompile[
+	MLDSA,
+	*mldsa.PublicKey,
+	[]byte, // message
+	string, // context
+	mldsa.Parameters,
+]
 
-func (mlDSA) params(s byte) (mldsa.Parameters, bool) {
+func (MLDSA) params(s byte) (mldsa.Parameters, bool) {
 	return paramset.FromSelector(s)
 }
 
-func (mlDSA) paramSetOf(pk *mldsa.PublicKey) (byte, mldsa.Parameters, error) {
+func (MLDSA) paramSetOf(pk *mldsa.PublicKey) (byte, mldsa.Parameters, error) {
 	params := pk.Parameters()
 	sel, ok := paramset.Selector(params)
 	if !ok {
@@ -44,26 +60,26 @@ func (mlDSA) paramSetOf(pk *mldsa.PublicKey) (byte, mldsa.Parameters, error) {
 	return sel, params, nil
 }
 
-func (mlDSA) ctx(ctx []byte) string {
+func (MLDSA) ctx(ctx []byte) string {
 	return string(ctx)
 }
 
-func (mlDSA) msg(msg []byte) []byte {
+func (MLDSA) msg(msg []byte) []byte {
 	return msg
 }
 
-func (mlDSA) pk(params mldsa.Parameters, pub []byte) (*mldsa.PublicKey, error) {
+func (MLDSA) pk(params mldsa.Parameters, pub []byte) (*mldsa.PublicKey, error) {
 	if zeroMLDSAPublicKey(pub) {
 		return nil, errors.New("zero-t1 public key")
 	}
 	return mldsa.NewPublicKey(params, pub)
 }
 
-func (mlDSA) marshalPK(pk *mldsa.PublicKey) ([]byte, error) {
+func (MLDSA) marshalPK(pk *mldsa.PublicKey) ([]byte, error) {
 	return pk.Bytes(), nil
 }
 
-func (mlDSA) verify(pk *mldsa.PublicKey, msg, sig []byte, context string) bool {
+func (MLDSA) verify(pk *mldsa.PublicKey, msg, sig []byte, context string) bool {
 	return mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context}) == nil
 }
 
@@ -97,15 +113,15 @@ const (
 	gasMLDSA87             = 13_000
 )
 
-func (mlDSA) invalidInputGas() uint64 {
+func (MLDSA) invalidInputGas() uint64 {
 	return gasMLDSA44
 }
 
-func (mlDSA) gasPerMessageWord() uint64 {
+func (MLDSA) gasPerMessageWord() uint64 {
 	return gasMLDSAPerMessageWord
 }
 
-func (mlDSA) baseGas(params mldsa.Parameters) (uint64, bool) {
+func (MLDSA) baseGas(params mldsa.Parameters) (uint64, bool) {
 	switch params {
 	case mldsa.MLDSA44():
 		return gasMLDSA44, true

@@ -106,7 +106,7 @@ func TestSolidityInput(t *testing.T) {
 
 		got, _, err := sol.call(t, pk, s.Context, s.Sig, s.Msg)
 		require.NoError(t, err, "MLDSA.input(<valid arguments>)")
-		want, err := Input(s.SK.PublicKey(), s.Sig, s.Context, s.Msg)
+		want, err := Input[MLDSA](s.SK.PublicKey(), s.Sig, s.Context, s.Msg)
 		require.NoErrorf(t, err, "Input(%s public key, ...)", s.Params())
 		require.Equal(t, want, got, "MLDSA.input() vs Input()")
 

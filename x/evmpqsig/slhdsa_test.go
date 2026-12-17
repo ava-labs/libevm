@@ -25,14 +25,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type slhDSAPrecompile = Precompile[
-	slhDSA,
-	*slhdsa.PublicKey,
-	*slhdsa.Message,
-	[]byte, // context
-	slhdsaParams,
-]
-
 func TestSLHDSAHappyPath(t *testing.T) {
 	rng := rand.NewChaCha8([32]byte{})
 	id := slhdsa.SHA2_128f
@@ -44,7 +36,7 @@ func TestSLHDSAHappyPath(t *testing.T) {
 
 	sig, err := slhdsa.SignDeterministic(&sk, slhdsa.NewMessage(msg), context)
 	require.NoError(t, err, "slhdsa.SignDeterministic(...)")
-	calldata, err := input[slhDSA](&pk, sig, context, msg)
+	calldata, err := Input[slhDSA](&pk, sig, context, msg)
 	require.NoError(t, err, "input(...)")
 
 	var sut slhDSAPrecompile

@@ -24,31 +24,40 @@ import (
 	"github.com/cloudflare/circl/sign/slhdsa"
 )
 
-type slhDSA struct{}
+type (
+	// slhDSA is a FIPS 205 implementation of [Scheme]. The zero value is ready to
+	// use.
+	slhDSA struct{}
 
-var (
-	// _          = verify[slhDSA]
-	_ paramSet = slhdsaParams{}
+	// slhDSAParams implements [ParamSet] for use with [slhDSA]. The
+	// [sign.Scheme] MUST be the one returned by the [slhdsa.ID.Scheme].
+	slhDSAParams struct {
+		slhdsa.ID
+		sign.Scheme
+	}
 )
 
-type slhdsaParams struct {
-	slhdsa.ID
-	sign.Scheme
-}
+type slhDSAPrecompile = Precompile[
+	slhDSA,
+	*slhdsa.PublicKey,
+	*slhdsa.Message,
+	[]byte, // context
+	slhDSAParams,
+]
 
-func (slhDSA) params(s byte) (slhdsaParams, bool) {
+func (slhDSA) params(s byte) (slhDSAParams, bool) {
 	id := slhdsa.ID(s)
 	if !id.IsValid() {
-		return slhdsaParams{}, false
+		return slhDSAParams{}, false
 	}
-	return slhdsaParams{id, id.Scheme()}, true
+	return slhDSAParams{id, id.Scheme()}, true
 }
 
-func (slhDSA) paramSetOf(pk *slhdsa.PublicKey) (byte, slhdsaParams, error) {
+func (slhDSA) paramSetOf(pk *slhdsa.PublicKey) (byte, slhDSAParams, error) {
 	if !pk.ID.IsValid() {
-		return 0, slhdsaParams{}, fmt.Errorf("invalid %T(%[1]v)", pk.ID)
+		return 0, slhDSAParams{}, fmt.Errorf("invalid %T(%[1]v)", pk.ID)
 	}
-	return byte(pk.ID), slhdsaParams{pk.ID, pk.Scheme()}, nil
+	return byte(pk.ID), slhDSAParams{pk.ID, pk.Scheme()}, nil
 }
 
 func (slhDSA) ctx(ctx []byte) []byte {
@@ -59,7 +68,7 @@ func (slhDSA) msg(msg []byte) *slhdsa.Message {
 	return slhdsa.NewMessage(msg)
 }
 
-func (slhDSA) pk(algo slhdsaParams, pub []byte) (*slhdsa.PublicKey, error) {
+func (slhDSA) pk(algo slhDSAParams, pub []byte) (*slhdsa.PublicKey, error) {
 	pk := &slhdsa.PublicKey{ID: algo.ID}
 	if err := pk.UnmarshalBinary(pub); err != nil {
 		return nil, err
@@ -86,6 +95,6 @@ func (slhDSA) gasPerMessageWord() uint64 {
 	return 0
 }
 
-func (slhDSA) baseGas(slhdsaParams) (uint64, bool) {
+func (slhDSA) baseGas(slhDSAParams) (uint64, bool) {
 	return 0, true
 }

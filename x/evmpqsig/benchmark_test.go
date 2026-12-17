@@ -68,7 +68,7 @@ func BenchmarkPrecompile(b *testing.B) {
 				msg := make([]byte, msgLen)
 				sig, err := sk.Sign(nil, msg, &mldsa.Options{Context: ctx})
 				require.NoErrorf(b, err, "%T.Sign(...)", sk)
-				input, err := Input(sk.PublicKey(), sig, ctx, msg)
+				input, err := Input[MLDSA](sk.PublicKey(), sig, ctx, msg)
 				require.NoError(b, err, "Input(...)")
 
 				name := fmt.Sprintf("%s/context=%d/message=%d", params, ctxLen, msgLen)
