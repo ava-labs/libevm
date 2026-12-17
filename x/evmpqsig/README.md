@@ -1,10 +1,10 @@
-# `mldsaevm`
+# `evmpqsig`
 
 Post-quantum signature verification for EVM accounts, using ML-DSA ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)).
 
 The package has two parts:
 
-1. [`Precompile`](./precompile.go): a stateless precompile that verifies an ML-DSA signature; and
+1. [`MLDSAPrecompile`](./precompile.go): a stateless precompile that verifies an ML-DSA signature; and
 2. [`quills`](./quills): the Quill Verifier (Quill), an [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) contract that verifies signatures by a single ML-DSA public key.
 
 Each Quill holds exactly one public key, and one context string, in its own code. Anything that accepts ERC-1271 signatures, such as a Safe, can then use the Quill's address as a post-quantum signer: `isValidSignature(hash, signature)` verifies `signature` against the embedded public key and context using the precompile.
@@ -80,7 +80,7 @@ A Quill is written in [SpecOps](https://github.com/arr4n/specops), compiled by `
 
 The goal of this package is to be easy to use and hard to misuse, without guarding against every possible mistake. Users are responsible for taking reasonable steps to use it correctly, e.g. generating keys with the `mldsa` package, which never produces a key that allows keyless forgery, except with negligible probability. Such keys exist, e.g. one whose `t1` coefficients are all zero or all at their maximum, but have to be deliberately constructed, so they aren't detected.
 
-The single exception is a public key whose `t1` component is zero, i.e. every byte after the 32-byte seed, rho, is zero, for which FIPS 204 accepts a signature that anyone can compute without the private key. This is the key that results from a failure to initialise one, e.g. in storage or in a Quill's code, and that a bug can therefore deliver to the precompile. `mldsaevm.ZeroPublicKey()` detects it with a trivial check, so:
+The single exception is a public key whose `t1` component is zero, i.e. every byte after the 32-byte seed, rho, is zero, for which FIPS 204 accepts a signature that anyone can compute without the private key. This is the key that results from a failure to initialise one, e.g. in storage or in a Quill's code, and that a bug can therefore deliver to the precompile. `evmpqsig.ZeroMLDSAPublicKey()` detects it with a trivial check, so:
 
 1. The precompile rejects every signature for it, so such a bug fails closed. This is the only deviation from FIPS 204 verification.
 2. `quills.InitCode()` returns an error for it, as no signature would ever be valid.
@@ -98,7 +98,7 @@ import (
 	"github.com/ava-labs/libevm/common"
 	"github.com/ava-labs/libevm/core/types"
 	"github.com/ava-labs/libevm/crypto"
-	"github.com/ava-labs/libevm/x/mldsaevm/quills"
+	"github.com/ava-labs/libevm/x/evmpqsig/quills"
 )
 
 // Deployment with CREATE2, via the deterministic deployment proxy.

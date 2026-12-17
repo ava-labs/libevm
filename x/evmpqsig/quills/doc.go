@@ -16,7 +16,7 @@
 
 // Package quills provides the Quill Verifier (Quill): an ERC-1271 contract,
 // written in [specops], that verifies ML-DSA signatures with the
-// [github.com/ava-labs/libevm/x/mldsaevm.Precompile] and couples a single
+// [github.com/ava-labs/libevm/x/evmpqsig.MLDSAPrecompile] and couples a single
 // public key to an address by storing the public key in the Quill's own code.
 package quills
 

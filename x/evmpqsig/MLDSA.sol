@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 pragma solidity ^0.8.4;
 
-/// @notice Builds input for the ML-DSA precompile; see the mldsaevm README.
+/// @notice Builds input for the ML-DSA precompile; see the evmpqsig README.
 library MLDSA {
     /// @notice The public key's length is that of no ML-DSA parameter set.
     error UnsupportedPublicKeyLength(uint256 length);

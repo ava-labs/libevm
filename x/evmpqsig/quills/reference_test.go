@@ -33,7 +33,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
 
 	_ "embed"
 )

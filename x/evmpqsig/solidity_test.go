@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package mldsaevm_test
+package evmpqsig_test
 
 import (
 	"encoding/hex"
@@ -33,10 +33,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
 
-	. "github.com/ava-labs/libevm/x/mldsaevm"
+	. "github.com/ava-labs/libevm/x/evmpqsig"
 
 	_ "embed"
 )
@@ -120,8 +120,8 @@ func TestSolidityInput(t *testing.T) {
 		}
 		got, _, err = sol.call(t, pk, s.Context, sig, s.Msg)
 		require.NoError(t, err, "MLDSA.input(<wrong-length signature>)")
-		got, err = Precompile{}.Run(got)
-		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(MLDSA.input(<wrong-length signature>))", Precompile{})
+		got, err = MLDSAPrecompile{}.Run(got)
+		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(MLDSA.input(<wrong-length signature>))", MLDSAPrecompile{})
 	})
 }
 

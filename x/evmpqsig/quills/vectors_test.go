@@ -29,8 +29,8 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ava-labs/libevm/x/mldsaevm"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/evmpqsig"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
 )
 
 // A hexVector is an ML-DSA signature-verification test vector with
@@ -142,7 +142,7 @@ func wycheproofVectors(t *testing.T) []hexVector {
 				}
 
 				// FIPS 204 accepts these signatures but the precompile
-				// deliberately doesn't; see [mldsaevm.ZeroPublicKey].
+				// deliberately doesn't; see [evmpqsig.ZeroMLDSAPublicKey].
 				zeroPK := slices.Contains(tc.Flags, "ZeroPublicKey")
 
 				vs = append(vs, hexVector{
@@ -184,11 +184,11 @@ func TestVectors(t *testing.T) {
 			sig := unhex("signature", hv.Sig)
 			require.LessOrEqual(t, len(ctx), maxContextLength, "context length")
 			if pk, err := mldsa.NewPublicKey(params, pub); err == nil { // NOTE err == nil
-				require.Equalf(t, hv.ZeroPublicKey, mldsaevm.ZeroPublicKey(pk), "mldsaevm.ZeroPublicKey(<%s public key>)", params)
+				require.Equalf(t, hv.ZeroPublicKey, evmpqsig.ZeroMLDSAPublicKey(pk), "evmpqsig.ZeroMLDSAPublicKey(<%s public key>)", params)
 			}
 
 			t.Run("precompile", func(t *testing.T) {
-				// Built without [mldsaevm.Input], which rejects invalid
+				// Built without [evmpqsig.Input], which rejects invalid
 				// lengths that the precompile MUST also reject.
 				input := slices.Concat([]byte{sel}, pub, lengthWord(len(ctx)), ctx, lengthWord(len(sig)), sig, msg)
 				got, _, err := evm.StaticCall(caller, precompileAddr, input, 30e6)

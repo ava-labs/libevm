@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package mldsaevm_test
+package evmpqsig_test
 
 import (
 	"crypto/mldsa"
@@ -26,10 +26,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
 
-	. "github.com/ava-labs/libevm/x/mldsaevm"
+	. "github.com/ava-labs/libevm/x/evmpqsig"
 )
 
 func TestPrecompile(t *testing.T) {
@@ -47,8 +47,8 @@ func precompileProp(testing.TB) func(*rapid.T) {
 		input, err := Input(s.SK.PublicKey(), s.Sig, s.Context, s.Msg)
 		require.NoErrorf(t, err, "Input(%s public key, ...)", s.Params())
 
-		got, err := Precompile{}.Run(input)
-		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<valid input>)", Precompile{})
+		got, err := MLDSAPrecompile{}.Run(input)
+		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<valid input>)", MLDSAPrecompile{})
 
 		baseGas := map[string]uint64{
 			"ML-DSA-44": 6_000,
@@ -56,7 +56,7 @@ func precompileProp(testing.TB) func(*rapid.T) {
 			"ML-DSA-87": 13_000,
 		}[s.Params().String()]
 		msgWords := uint64((len(s.Msg) + 31) / 32)
-		require.Equalf(t, baseGas+6*msgWords, Precompile{}.RequiredGas(input), "%T.RequiredGas(<valid input with %d-byte message>)", Precompile{}, len(s.Msg))
+		require.Equalf(t, baseGas+6*msgWords, MLDSAPrecompile{}.RequiredGas(input), "%T.RequiredGas(<valid input with %d-byte message>)", MLDSAPrecompile{}, len(s.Msg))
 
 		offsets := struct{ pub, c, context, sigLen, sig, msg int }{
 			pub: 1,
@@ -129,9 +129,9 @@ func precompileProp(testing.TB) func(*rapid.T) {
 		}
 
 		unhappy := mldsatest.DrawAndCall(t, corruptions, "unhappy path")
-		got, err = Precompile{}.Run(bad)
-		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(<%s>)", Precompile{}, unhappy)
-		_ = Precompile{}.RequiredGas(bad) // MUST NOT panic
+		got, err = MLDSAPrecompile{}.Run(bad)
+		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(<%s>)", MLDSAPrecompile{}, unhappy)
+		_ = MLDSAPrecompile{}.RequiredGas(bad) // MUST NOT panic
 	}
 }
 
@@ -147,6 +147,6 @@ func drawWrongLengthWord(t *rapid.T, n int, label string) common.Hash {
 
 func TestRequiredGasWithoutParameters(t *testing.T) {
 	for _, input := range [][]byte{nil, {0}, {45}} {
-		require.Equalf(t, uint64(6_000), Precompile{}.RequiredGas(input), "%T.RequiredGas(%#x)", Precompile{}, input)
+		require.Equalf(t, uint64(6_000), MLDSAPrecompile{}.RequiredGas(input), "%T.RequiredGas(%#x)", MLDSAPrecompile{}, input)
 	}
 }

@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package mldsaevm_test
+package evmpqsig_test
 
 import (
 	"crypto/mldsa"
@@ -30,10 +30,10 @@ import (
 	"github.com/ethereum/go-ethereum/crypto/bn256"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
 
-	. "github.com/ava-labs/libevm/x/mldsaevm"
+	. "github.com/ava-labs/libevm/x/evmpqsig"
 )
 
 // benchmarkRun benchmarks p.Run(input), reporting the throughput of gas if p
@@ -73,7 +73,7 @@ func BenchmarkPrecompile(b *testing.B) {
 
 				name := fmt.Sprintf("%s/context=%d/message=%d", params, ctxLen, msgLen)
 				b.Run(name, func(b *testing.B) {
-					benchmarkRun(b, Precompile{}, input, []byte{31: 1})
+					benchmarkRun(b, MLDSAPrecompile{}, input, []byte{31: 1})
 				})
 			}
 		}
@@ -81,7 +81,7 @@ func BenchmarkPrecompile(b *testing.B) {
 }
 
 // BenchmarkReferencePrecompiles benchmarks priced precompiles against which
-// [Precompile] can be priced.
+// [MLDSAPrecompile] can be priced.
 func BenchmarkReferencePrecompiles(b *testing.B) {
 	type bench struct {
 		name        string

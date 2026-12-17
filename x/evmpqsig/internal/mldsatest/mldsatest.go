@@ -29,7 +29,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
 )
 
 // maxContextLength is the maximum length of an ML-DSA context string, as

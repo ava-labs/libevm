@@ -14,14 +14,14 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package mldsaevm
+package evmpqsig
 
 import (
 	"crypto/mldsa"
 	"errors"
 	"fmt"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
 )
 
 type mlDSA struct{}
@@ -67,15 +67,15 @@ func (mlDSA) verify(pk *mldsa.PublicKey, msg, sig []byte, context string) bool {
 	return mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context}) == nil
 }
 
-// ZeroPublicKey reports whether pk's t1 component is zero, i.e. whether every
+// ZeroMLDSAPublicKey reports whether pk's t1 component is zero, i.e. whether every
 // byte of its encoding after the 32-byte seed, rho, is zero.
 //
 // FIPS 204 accepts, for any such key, a signature that anyone can compute
 // without the private key. Such a key is unlikely to be chosen deliberately
 // but is what a failure to initialise a public key, e.g. in storage or in a
-// Quill, results in, so [Precompile] rejects every signature for it. Other keys
+// Quill, results in, so [MLDSAPrecompile] rejects every signature for it. Other keys
 // that allow keyless forgery are deliberately not detected; see the README.
-func ZeroPublicKey(pk *mldsa.PublicKey) bool {
+func ZeroMLDSAPublicKey(pk *mldsa.PublicKey) bool {
 	return zeroMLDSAPublicKey(pk.Bytes())
 }
 

@@ -14,18 +14,18 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package mldsaevm
+package evmpqsig
 
 import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
 	"github.com/cloudflare/circl/sign/slhdsa"
 	"github.com/stretchr/testify/require"
 )
 
-type slhDSAPrecompile = SchemePrecompile[
+type slhDSAPrecompile = Precompile[
 	slhDSA,
 	*slhdsa.PublicKey,
 	*slhdsa.Message,

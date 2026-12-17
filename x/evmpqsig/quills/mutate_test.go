@@ -28,8 +28,8 @@ import (
 	"pgregory.net/rapid"
 
 	"github.com/arr4n/specops/mut/muttest"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
 )
 
 var _ rapid.TB = muttest.TB(nil)

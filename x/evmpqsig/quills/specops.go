@@ -28,8 +28,8 @@ import (
 	"github.com/arr4n/specops/stack"
 
 	"github.com/arr4n/specops/mut"
-	"github.com/ava-labs/libevm/x/mldsaevm"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
+	"github.com/ava-labs/libevm/x/evmpqsig"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
 )
 
 var errZeroPublicKey = errors.New("zero public key (t1 = 0)")
@@ -42,7 +42,7 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 	if !ok {
 		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
 	}
-	if mldsaevm.ZeroPublicKey(pk) {
+	if evmpqsig.ZeroMLDSAPublicKey(pk) {
 		return nil, errZeroPublicKey
 	}
 	if n := len(context); n > maxContextLength {

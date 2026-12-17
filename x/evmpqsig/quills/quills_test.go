@@ -34,9 +34,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"github.com/ava-labs/libevm/x/mldsaevm"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/mldsatest"
-	"github.com/ava-labs/libevm/x/mldsaevm/internal/paramset"
+	"github.com/ava-labs/libevm/x/evmpqsig"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
 
 	_ "embed"
 )
@@ -83,7 +83,7 @@ var allSigsValidStub = common.BytesToAddress([]byte("well-behaved stub"))
 
 func init() {
 	// TODO(arr4n): this is a hack to inject the precompile.
-	vm.PrecompiledContractsCancun[precompileAddr] = mldsaevm.Precompile{}
+	vm.PrecompiledContractsCancun[precompileAddr] = evmpqsig.MLDSAPrecompile{}
 	vm.PrecompiledContractsCancun[allSigsValidStub] = stubPrecompile{ret: []byte{31: 1}}
 	for _, p := range misbehavingPrecompiles {
 		p.addr = common.BytesToAddress([]byte("stub: " + p.name))
@@ -297,12 +297,12 @@ func quillTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T
 
 		// A Quill that passed the expected signature length would have the
 		// precompile accept, because (smuggler || hijackedHash) == (sig || msg).
-		got, err := mldsaevm.Precompile{}.Run(inputWithSigLen(len(s.Sig)))
-		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<trailing bytes as message prefix>)", mldsaevm.Precompile{})
+		got, err := evmpqsig.MLDSAPrecompile{}.Run(inputWithSigLen(len(s.Sig)))
+		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<trailing bytes as message prefix>)", evmpqsig.MLDSAPrecompile{})
 		// But the ABI length is that of the smuggler, which the precompile
 		// rejects, as does the Quill that passes it.
-		got, err = mldsaevm.Precompile{}.Run(inputWithSigLen(len(smuggler)))
-		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(<trailing bytes with their length>)", mldsaevm.Precompile{})
+		got, err = evmpqsig.MLDSAPrecompile{}.Run(inputWithSigLen(len(smuggler)))
+		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(<trailing bytes with their length>)", evmpqsig.MLDSAPrecompile{})
 		addr := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 		got, _, err = isValidSignature(t, evm, addr, hijackedHash, smuggler)
 		mldsatest.RequireQuillRejectSig(t, got, err, "isValidSignature(<trailing bytes>)")

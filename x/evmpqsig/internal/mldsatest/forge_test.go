@@ -24,7 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
-	"github.com/ava-labs/libevm/x/mldsaevm"
+	"github.com/ava-labs/libevm/x/evmpqsig"
 )
 
 func TestForgeZeroT1(t *testing.T) {
@@ -44,7 +44,7 @@ func propForgeZeroT1() func(*rapid.T) {
 		pk, err := ZeroT1PublicKey(p, rho)
 		require.NoErrorf(t, err, "ZeroT1PublicKey(%#x)", rho)
 
-		assert.Truef(t, mldsaevm.ZeroPublicKey(pk), "mldsaevm.ZeroPublicKey(ZeroT1PublicKey(%s, %#x))", p, rho)
+		assert.Truef(t, evmpqsig.ZeroMLDSAPublicKey(pk), "evmpqsig.ZeroMLDSAPublicKey(ZeroT1PublicKey(%s, %#x))", p, rho)
 
 		context := GenContext.Draw(t, "context")
 		msg := rapid.SliceOf(rapid.Byte()).Draw(t, "message")

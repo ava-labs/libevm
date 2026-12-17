@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package mldsaevm
+package evmpqsig
 
 import (
 	"crypto/mldsa"
@@ -26,18 +26,17 @@ import (
 	"golang.org/x/crypto/cryptobyte"
 )
 
-// Precompile is a stateless EVM precompile that verifies ML-DSA signatures.
-// It implements the libevm `vm.PrecompiledContract` interface.
+// Precompile is a stateless EVM precompile that verifies signatures of the
+// Scheme. It implements the libevm `vm.PrecompiledContract` interface.
 //
 // Input is the concatenation of:
 //
-//   - 1 byte: the parameter-set selector: 44, 65, or 87 for ML-DSA-44,
-//     ML-DSA-65, or ML-DSA-87, respectively;
-//   - p bytes: the public key, where p is [mldsa.Parameters.PublicKeySize];
+//   - 1 byte: the parameter-set selector, which is specific to the Scheme;
+//   - p bytes: the public key, where p is the parameter set's PublicKeySize();
 //   - 32 bytes: c, the length of the context string, which MUST NOT exceed 255;
 //   - c bytes: the context string;
-//   - 32 bytes: s, the length of the signature, which MUST equal
-//     [mldsa.Parameters.SignatureSize];
+//   - 32 bytes: s, the length of the signature, which MUST equal the parameter
+//     set's SignatureSize();
 //   - s bytes: the signature; and
 //   - all remaining bytes: the message.
 //
@@ -50,34 +49,36 @@ import (
 // The public key has no length as it is determined by the selector. Callers
 // MUST therefore check that the public key's length is p, otherwise a missing
 // or short key, e.g. from an uninitialised value, would be completed by the
-// bytes that follow it, including the signature. Solidity callers SHOULD use
-// `MLDSA.input()` from MLDSA.sol, in this package's directory, which performs
-// the check.
+// bytes that follow it, including the signature.
 //
 // If the signature is valid, Run returns a 32-byte word equal to 1, otherwise
-// it returns empty output. Verification is that of FIPS 204 except that no
-// signature is valid for a public key for which [ZeroPublicKey] returns true.
-// Malformed input is treated as an invalid signature and no error is ever
-// returned. Empty output on failure means that a call to an address without
-// the precompile fails closed.
+// it returns empty output. Malformed input is treated as an invalid signature
+// and no error is ever returned. Empty output on failure means that a call to
+// an address without the precompile fails closed.
+type Precompile[
+	Scheme scheme[PK, Msg, Ctx, Params],
+	PK, Msg, Ctx any,
+	Params paramSet,
+] struct{}
+
+// MLDSAPrecompile is the [Precompile] for ML-DSA (FIPS 204).
+//
+// The parameter-set selector is 44, 65, or 87 for ML-DSA-44, ML-DSA-65, or
+// ML-DSA-87, respectively. Solidity callers SHOULD use `MLDSA.input()` from
+// MLDSA.sol, in this package's directory, which checks the length of the public
+// key.
+//
+// Verification is that of FIPS 204 except that no signature is valid for a
+// public key for which [ZeroMLDSAPublicKey] returns true.
 //
 // See [Input] for building input.
-type Precompile = SchemePrecompile[
+type MLDSAPrecompile = Precompile[
 	mlDSA,
 	*mldsa.PublicKey,
 	[]byte, // message
 	string, // context
 	mldsa.Parameters,
 ]
-
-// SchemePrecompile is the signature-scheme-agnostic implementation of
-// [Precompile]. It exists to allow internal experimentation with schemes other
-// than ML-DSA (e.g. SLH-DSA) using shared code.
-type SchemePrecompile[
-	Scheme scheme[PK, Msg, Ctx, Params],
-	PK, Msg, Ctx any,
-	Params paramSet,
-] struct{}
 
 type (
 	scheme[PK, Msg, Ctx any, Params paramSet] interface {
@@ -121,9 +122,9 @@ const wordBytes = 32
 
 // RequiredGas returns the gas cost of calling the precompile with the input: a
 // base cost for the parameter set plus a cost per 32-byte word of the message.
-// Invalid input is charged a fixed cost, which for [Precompile] is the lowest
+// Invalid input is charged a fixed cost, which for [MLDSAPrecompile] is the lowest
 // base cost.
-func (p SchemePrecompile[S, PK, Msg, Ctx, Params]) RequiredGas(input []byte) uint64 {
+func (p Precompile[S, PK, Msg, Ctx, Params]) RequiredGas(input []byte) uint64 {
 	in, sc, ok := p.parse(input, false)
 	if !ok {
 		return sc.invalidInputGas()
@@ -137,7 +138,7 @@ func (p SchemePrecompile[S, PK, Msg, Ctx, Params]) RequiredGas(input []byte) uin
 }
 
 // Run verifies the signature encoded in the input; see [Precompile].
-func (p SchemePrecompile[S, PK, Msg, Ctx, Params]) Run(input []byte) ([]byte, error) {
+func (p Precompile[S, PK, Msg, Ctx, Params]) Run(input []byte) ([]byte, error) {
 	if !p.verify(input) {
 		return nil, nil
 	}
@@ -146,7 +147,7 @@ func (p SchemePrecompile[S, PK, Msg, Ctx, Params]) Run(input []byte) ([]byte, er
 
 // verify returns whether input, as described by [Precompile], encodes a valid
 // signature.
-func (p SchemePrecompile[S, PK, Msg, Ctx, Params]) verify(input []byte) bool {
+func (p Precompile[S, PK, Msg, Ctx, Params]) verify(input []byte) bool {
 	in, sc, ok := p.parse(input, true)
 	if !ok {
 		return false
@@ -161,7 +162,7 @@ const maxContextLength = 255
 // parse splits input, as described by [Precompile], into its parts. It returns
 // false if the input is malformed, including if either length word is invalid.
 // The returned `scheme` is always valid, even if the boolean is false.
-func (SchemePrecompile[S, PK, Msg, Ctx, Params]) parse(in cryptobyte.String, withPubKey bool) (out parsedInput[S, PK, Msg, Ctx, Params], scheme S, ok bool) {
+func (Precompile[S, PK, Msg, Ctx, Params]) parse(in cryptobyte.String, withPubKey bool) (out parsedInput[S, PK, Msg, Ctx, Params], scheme S, ok bool) {
 	var (
 		sc                     S
 		sel                    byte
@@ -218,7 +219,7 @@ func readUint256(in *cryptobyte.String) (x uint256.Int, ok bool) {
 	return x, true
 }
 
-// Input returns input for [Precompile] that verifies sig as a
+// Input returns input for [MLDSAPrecompile] that verifies sig as a
 // signature over msg, with the context string, by pk.
 func Input(pk *mldsa.PublicKey, sig []byte, context string, msg []byte) ([]byte, error) {
 	return input[mlDSA](pk, sig, context, msg)
