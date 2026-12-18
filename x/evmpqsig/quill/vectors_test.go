@@ -31,6 +31,7 @@ import (
 
 	"github.com/ava-labs/libevm/x/evmpqsig"
 	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsautils"
 )
 
 // A hexVector is an ML-DSA signature-verification test vector with
@@ -142,7 +143,7 @@ func wycheproofVectors(t *testing.T) []hexVector {
 				}
 
 				// FIPS 204 accepts these signatures but the precompile
-				// deliberately doesn't; see [evmpqsig.ZeroMLDSAPublicKey].
+				// deliberately doesn't; see [mldsautils.ZeroPublicKey].
 				zeroPK := slices.Contains(tc.Flags, "ZeroPublicKey")
 
 				vs = append(vs, hexVector{
@@ -184,7 +185,7 @@ func TestVectors(t *testing.T) {
 			sig := unhex("signature", hv.Sig)
 			require.LessOrEqual(t, len(ctx), maxContextLength, "context length")
 			if pk, err := mldsa.NewPublicKey(params, pub); err == nil { // NOTE err == nil
-				require.Equalf(t, hv.ZeroPublicKey, evmpqsig.ZeroMLDSAPublicKey(pk), "evmpqsig.ZeroMLDSAPublicKey(<%s public key>)", params)
+				require.Equalf(t, hv.ZeroPublicKey, mldsautils.ZeroPublicKey(pk), "mldsautils.ZeroPublicKey(<%s public key>)", params)
 			}
 
 			t.Run("precompile", func(t *testing.T) {
@@ -210,7 +211,7 @@ func TestVectors(t *testing.T) {
 				}
 				if hv.ZeroPublicKey {
 					_, err := InitCode[evmpqsig.MLDSA](pk, string(ctx), precompileAddr)
-					require.ErrorIsf(t, err, evmpqsig.ErrZeroMLDSAPublicKey, "InitCode(<zero %s public key>, ...)", params)
+					require.ErrorIsf(t, err, mldsautils.ErrZeroPublicKey, "InitCode(<zero %s public key>, ...)", params)
 					return
 				}
 

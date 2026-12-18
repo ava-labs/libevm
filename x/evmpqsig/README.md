@@ -80,7 +80,7 @@ A Quill Verifier is written in [SpecOps](https://github.com/arr4n/specops), comp
 
 The goal of this package is to be easy to use and hard to misuse, without guarding against every possible mistake. Users are responsible for taking reasonable steps to use it correctly, e.g. generating keys with the `mldsa` package, which never produces a key that allows keyless forgery, except with negligible probability. Such keys exist, e.g. one whose `t1` coefficients are all zero or all at their maximum, but have to be deliberately constructed, so they aren't detected.
 
-The single exception is a public key whose `t1` component is zero, i.e. every byte after the 32-byte seed, rho, is zero, for which FIPS 204 accepts a signature that anyone can compute without the private key. This is the key that results from a failure to initialise one, e.g. in storage or in a Quill Verifier's code, and that a bug can therefore deliver to the precompile. `evmpqsig.ZeroMLDSAPublicKey()` detects it with a trivial check, so:
+The single exception is a public key whose `t1` component is zero, i.e. every byte after the 32-byte seed, rho, is zero, for which FIPS 204 accepts a signature that anyone can compute without the private key. This is the key that results from a failure to initialise one, e.g. in storage or in a Quill Verifier's code, and that a bug can therefore deliver to the precompile. A trivial check detects it, so:
 
 1. The precompile rejects every signature for it, so such a bug fails closed. This is the only deviation from FIPS 204 verification.
 2. `quill.InitCode()` returns an error for it, as no signature would ever be valid.

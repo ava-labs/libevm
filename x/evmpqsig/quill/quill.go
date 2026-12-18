@@ -40,10 +40,9 @@ const maxContextLength = 255
 // it returns zero. All other calls revert, as do any call or deployment with
 // non-zero value.
 //
-// InitCode returns an error if S's MarshalPK method does, e.g. if
-// [github.com/ava-labs/libevm/x/evmpqsig.ZeroMLDSAPublicKey] returns true for
-// an ML-DSA public key, as the precompile rejects every signature for such
-// keys.
+// InitCode returns an error if S's MarshalPK method does, e.g. for an ML-DSA
+// public key whose t1 component is zero, as the precompile rejects every
+// signature for such keys.
 //
 // The context MUST NOT be longer than 255 bytes. Any shorter context, including
 // an empty one, is accepted, but a non-empty context unique to Quill Verifiers

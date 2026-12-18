@@ -36,6 +36,7 @@ import (
 
 	"github.com/ava-labs/libevm/x/evmpqsig"
 	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
+	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsautils"
 	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
 
 	_ "embed"
@@ -360,11 +361,11 @@ func TestZeroPublicKey(t *testing.T) {
 		context := mldsatest.GenContext.Draw(t, "context")
 
 		_, err = InitCode[evmpqsig.MLDSA](pk, context, precompileAddr)
-		require.ErrorIsf(t, err, evmpqsig.ErrZeroMLDSAPublicKey, "InitCode(<zero %s public key>, ...)", params)
+		require.ErrorIsf(t, err, mldsautils.ErrZeroPublicKey, "InitCode(<zero %s public key>, ...)", params)
 		_, err = CodeHash[evmpqsig.MLDSA](pk, context, precompileAddr)
-		require.ErrorIsf(t, err, evmpqsig.ErrZeroMLDSAPublicKey, "CodeHash(<zero %s public key>, ...)", params)
+		require.ErrorIsf(t, err, mldsautils.ErrZeroPublicKey, "CodeHash(<zero %s public key>, ...)", params)
 		_, err = InitCodeHash[evmpqsig.MLDSA](pk, context, precompileAddr)
-		require.ErrorIsf(t, err, evmpqsig.ErrZeroMLDSAPublicKey, "InitCodeHash(<zero %s public key>, ...)", params)
+		require.ErrorIsf(t, err, mldsautils.ErrZeroPublicKey, "InitCodeHash(<zero %s public key>, ...)", params)
 	})
 }
 
