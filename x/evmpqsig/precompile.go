@@ -27,47 +27,68 @@ import (
 	"golang.org/x/crypto/cryptobyte"
 )
 
-// A Scheme is a signature scheme, such as ML-DSA (FIPS 204), that [Precompile]
-// verifies. PK is the scheme's public-key type, Msg and Ctx are its
-// representations of the message and context string, respectively, and Params
-// is its [ParamSet] type. Some of its methods are unexported so only this
-// package can implement it; see [MLDSA].
-//
-// Name returns the scheme's name, e.g. "ML-DSA". ParamSetOf returns the
-// selector and parameter set of a public key, and MarshalPK returns the public
-// key's encoding, as used in [Precompile] input. MarshalPK MAY return an error
-// if it deems the key invalid, e.g. ML-DSA keys with all-zero t1.
-//
-// The zero value MUST be ready to use and methods MUST NOT rely on persisted
-// state although they MAY cache values.
-type Scheme[PK, Msg any, Ctx DomainSeparator, Params ParamSet] interface {
-	Name() string
+type (
+	// A Scheme is a signature scheme, such as ML-DSA (FIPS 204), that
+	// [Precompile] verifies. PK is the scheme's public-key type, Msg and Ctx
+	// are its representations of the message and context string, respectively,
+	// and Params is its [ParamSet] type. Some of its methods are unexported so
+	// only this package can implement it; see [MLDSA].
+	//
+	// As for [KeyScheme], the zero value MUST be ready to use and methods MUST
+	// NOT rely on persisted state although they MAY cache values.
+	Scheme[PK, Msg any, Ctx DomainSeparator, Params ParamSet] interface {
+		KeyScheme[PK]
 
-	params(byte) (Params, bool)
-	ParamSetOf(PK) (byte, Params, error)
-	ctx([]byte) Ctx
-	msg([]byte) Msg
-	pk(Params, []byte) (PK, error)
-	MarshalPK(PK) ([]byte, error)
-	verify(PK, Msg, []byte, Ctx) bool
+		params(byte) (Params, bool)
+		ctx([]byte) Ctx
+		msg([]byte) Msg
+		pk(Params, []byte) (PK, error)
+		verify(PK, Msg, []byte, Ctx) bool
 
-	invalidInputGas() uint64
-	baseGas(Params) (uint64, bool)
-	gasPerMessageWord() uint64
-}
+		invalidInputGas() uint64
+		baseGas(Params) (uint64, bool)
+		gasPerMessageWord() uint64
+	}
 
-// A DomainSeparator is a [Scheme]'s representation of a context string.
-type DomainSeparator interface{ ~string | ~[]byte }
+	// A KeyScheme is the part of a [Scheme] that handles public keys, which is
+	// all that is required to build [Precompile] input. PK is the scheme's
+	// public-key type.
+	//
+	// Name returns the scheme's name, e.g. "ML-DSA". ParamSetOf returns the
+	// selector and parameter set of a public key, and MarshalPK returns the
+	// public key's encoding, as used in [Precompile] input. MarshalPK MAY
+	// return an error if it deems the key invalid, e.g. ML-DSA keys with
+	// all-zero t1.
+	//
+	// The zero value MUST be ready to use and methods MUST NOT rely on
+	// persisted state although they MAY cache values.
+	KeyScheme[PK any] interface {
+		Name() string
+		ParamSetOf(PK) (byte, ParamSet, error)
+		MarshalPK(PK) ([]byte, error)
 
-// A ParamSet is a parameter set of a [Scheme], e.g. ML-DSA-65, and is identified
-// by the selector byte in [Precompile] input. PublicKeySize and SignatureSize
-// return the lengths, in bytes, of an encoded public key and signature,
-// respectively, and String returns the parameter set's name.
-type ParamSet interface {
-	PublicKeySize() int
-	SignatureSize() int
-	String() string
-}
+		sealed
+	}
+
+	// sealed precludes externally defined concrete types of interfaces while
+	// being embeddable in internal implementations.
+	sealed interface {
+		private()
+	}
+
+	// A DomainSeparator is a [Scheme]'s representation of a context string.
+	DomainSeparator interface{ ~string | ~[]byte }
+
+	// A ParamSet is a parameter set of a [Scheme], e.g. ML-DSA-65, and is
+	// identified by the selector byte in [Precompile] input. PublicKeySize and
+	// SignatureSize return the lengths, in bytes, of an encoded public key and
+	// signature, respectively, and String returns the parameter set's name.
+	ParamSet interface {
+		PublicKeySize() int
+		SignatureSize() int
+		String() string
+	}
+)
 
 // Precompile is a stateless EVM precompile that verifies signatures of the
 // Scheme. It implements the libevm `vm.PrecompiledContract` interface.
@@ -229,10 +250,9 @@ func readUint256(in *cryptobyte.String) (x uint256.Int, ok bool) {
 // Input returns input for [Precompile] that verifies sig as a signature over
 // msg, constrained to the given context.
 func Input[
-	S Scheme[PK, Msg, Ctx, Params],
-	PK, Msg any,
+	S KeyScheme[PK],
+	PK any,
 	Ctx DomainSeparator,
-	Params ParamSet,
 ](pk PK, sig []byte, context Ctx, msg []byte) ([]byte, error) {
 	var sc S
 	sel, params, err := sc.ParamSetOf(pk)

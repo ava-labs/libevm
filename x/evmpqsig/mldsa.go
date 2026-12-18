@@ -26,7 +26,7 @@ import (
 
 // MLDSA is a FIPS 204 implementation of [Scheme]. The zero value is ready to
 // use.
-type MLDSA struct{}
+type MLDSA struct{ sealed }
 
 // MLDSAPrecompile is the [Precompile] for ML-DSA (FIPS 204).
 //
@@ -47,7 +47,7 @@ type MLDSAPrecompile = Precompile[
 	mldsa.Parameters,
 ]
 
-// Name implements the respective method on the [Scheme] interface.
+// Name implements the respective method on the [KeyScheme] interface.
 func (MLDSA) Name() string {
 	return "ML-DSA"
 }
@@ -56,8 +56,8 @@ func (MLDSA) params(s byte) (mldsa.Parameters, bool) {
 	return paramset.FromSelector(s)
 }
 
-// ParamSetOf implements the respective method on the [Scheme] interface.
-func (MLDSA) ParamSetOf(pk *mldsa.PublicKey) (byte, mldsa.Parameters, error) {
+// ParamSetOf implements the respective method on the [KeyScheme] interface.
+func (MLDSA) ParamSetOf(pk *mldsa.PublicKey) (byte, ParamSet, error) {
 	params := pk.Parameters()
 	sel, ok := paramset.Selector(params)
 	if !ok {
@@ -81,7 +81,7 @@ func (MLDSA) pk(params mldsa.Parameters, pub []byte) (*mldsa.PublicKey, error) {
 	return mldsa.NewPublicKey(params, pub)
 }
 
-// MarshalPK implements the respective method on the [Scheme] interface. It
+// MarshalPK implements the respective method on the [KeyScheme] interface. It
 // returns an error if pk's t1 component is zero.
 func (MLDSA) MarshalPK(pk *mldsa.PublicKey) ([]byte, error) {
 	if mldsautils.ZeroPublicKey(pk) {

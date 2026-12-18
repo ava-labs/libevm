@@ -49,10 +49,9 @@ const maxContextLength = 255
 // is RECOMMENDED so that signatures over 32-byte messages for other purposes
 // can't be used with a Quill Verifier.
 func InitCode[
-	S evmpqsig.Scheme[PK, Msg, Ctx, Params],
-	PK, Msg any,
+	S evmpqsig.KeyScheme[PK],
+	PK any,
 	Ctx evmpqsig.DomainSeparator,
-	Params evmpqsig.ParamSet,
 ](pk PK, context Ctx, precompile common.Address) ([]byte, error) {
 	rt, err := runtimeCode[S](pk, context, precompile)
 	if err != nil {
@@ -69,10 +68,9 @@ func InitCode[
 // the hash required by [crypto.CreateAddress2] to compute the address of a
 // Quill Verifier deployed with CREATE2.
 func InitCodeHash[
-	S evmpqsig.Scheme[PK, Msg, Ctx, Params],
-	PK, Msg any,
+	S evmpqsig.KeyScheme[PK],
+	PK any,
 	Ctx evmpqsig.DomainSeparator,
-	Params evmpqsig.ParamSet,
 ](pk PK, context Ctx, precompile common.Address) (common.Hash, error) {
 	init, err := InitCode[S](pk, context, precompile)
 	if err != nil {
@@ -85,10 +83,9 @@ func InitCodeHash[
 // arguments. It is NOT the hash used to compute a CREATE2 address; see
 // [InitCodeHash].
 func CodeHash[
-	S evmpqsig.Scheme[PK, Msg, Ctx, Params],
-	PK, Msg any,
+	S evmpqsig.KeyScheme[PK],
+	PK any,
 	Ctx evmpqsig.DomainSeparator,
-	Params evmpqsig.ParamSet,
 ](pk PK, context Ctx, precompile common.Address) (common.Hash, error) {
 	rt, err := runtimeCode[S](pk, context, precompile)
 	if err != nil {

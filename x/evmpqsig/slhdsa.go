@@ -27,7 +27,7 @@ import (
 type (
 	// slhDSA is a FIPS 205 implementation of [Scheme]. The zero value is ready to
 	// use.
-	slhDSA struct{}
+	slhDSA struct{ sealed }
 
 	// slhDSAParams implements [ParamSet] for use with [slhDSA]. The
 	// [sign.Scheme] MUST be the one returned by the [slhdsa.ID.Scheme].
@@ -57,7 +57,7 @@ func (slhDSA) params(s byte) (slhDSAParams, bool) {
 	return slhDSAParams{id, id.Scheme()}, true
 }
 
-func (slhDSA) ParamSetOf(pk *slhdsa.PublicKey) (byte, slhDSAParams, error) {
+func (slhDSA) ParamSetOf(pk *slhdsa.PublicKey) (byte, ParamSet, error) {
 	if !pk.ID.IsValid() {
 		return 0, slhDSAParams{}, fmt.Errorf("invalid %T(%[1]v)", pk.ID)
 	}

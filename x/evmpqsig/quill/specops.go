@@ -32,10 +32,9 @@ import (
 // runtimeCode returns the runtime code, which ends with v || pk || c ||
 // context, the prefix of the precompile input, where c is a 32-byte word.
 func runtimeCode[
-	S evmpqsig.Scheme[PK, Msg, Ctx, Params],
-	PK, Msg any,
+	S evmpqsig.KeyScheme[PK],
+	PK any,
 	Ctx evmpqsig.DomainSeparator,
-	Params evmpqsig.ParamSet,
 ](pk PK, context Ctx, precompile common.Address) (Code, error) {
 	var sc S
 	keyType, params, err := sc.ParamSetOf(pk)
