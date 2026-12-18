@@ -1,13 +1,13 @@
-import QuillProof.Ops
-import QuillProof.Template
+import QuillVerifierProof.Ops
+import QuillVerifierProof.Template
 
 /-!
 # Decoding the template
 
-`dK` gives the instruction, and its immediate, at offset `K` of the Quill's runtime code.
+`dK` gives the instruction, and its immediate, at offset `K` of the Quill Verifier's runtime code.
 -/
 
-namespace QuillProof
+namespace QuillVerifierProof
 
 open EvmYul EVM
 
@@ -208,4 +208,4 @@ theorem d103 (hc : bl code = templateList sl pl ++ P) :
 theorem d104 (hc : bl code = templateList sl pl ++ P) :
     decode code (.ofNat 104) = some (.RETURN, none) := by dec_tac 0xf3, .RETURN
 
-end QuillProof
+end QuillVerifierProof

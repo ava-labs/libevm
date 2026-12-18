@@ -1,14 +1,14 @@
 import EvmYul.EVM.Semantics
 
 /-!
-# Quill runtime code
+# Quill Verifier runtime code
 
-The runtime code of a Quill is `template sigLen prefixLen ++ inputPrefix`, where
+The runtime code of a Quill Verifier is `template sigLen prefixLen ++ inputPrefix`, where
 `inputPrefix = v ‖ pk ‖ c ‖ context`, with `c` a 32-byte word, and
 `prefixLen = inputPrefix.size`.
 -/
 
-namespace QuillProof
+namespace QuillVerifierProof
 
 open EvmYul
 
@@ -45,4 +45,4 @@ def templateList (sigLen prefixLen : ℕ) : List UInt8 :=
 
 example : (templateList 2420 1345).length = templateLen := rfl
 
-end QuillProof
+end QuillVerifierProof

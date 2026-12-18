@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package quills
+package quill
 
 import (
 	"bytes"
@@ -104,14 +104,14 @@ func abiDecode(calldata []byte) (hash common.Hash, sig []byte, ok bool) {
 	return args[0].([32]byte), args[1].([]byte), true
 }
 
-// TestQuillABIEncodings demonstrates that a Quill reads the signature from wherever
-// its ABI encoding places it, not only from where the standard encoding does.
-// It also demonstrates that a Quill rejects calldata from which the ABI decoder
-// doesn't recover the signature, with one exception: CALLDATACOPY pads
-// calldata with zeros, so a signature missing only trailing zero bytes is seen
-// in full. Although Solidity's decoder would reject this, it can't be used to
-// forge a signature, so it isn't a security risk and a CALLDATASIZE check
-// would waste gas.
+// TestQuillABIEncodings demonstrates that a Quill Verifier reads the signature
+// from wherever its ABI encoding places it, not only from where the standard
+// encoding does. It also demonstrates that a Quill Verifier rejects calldata
+// from which the ABI decoder doesn't recover the signature, with one exception:
+// CALLDATACOPY pads calldata with zeros, so a signature missing only trailing
+// zero bytes is seen in full. Although Solidity's decoder would reject this, it
+// can't be used to forge a signature, so it isn't a security risk and a
+// CALLDATASIZE check would waste gas.
 func TestQuillABIEncodings(t *testing.T) {
 	rapid.Check(t, quillABIEncodingsProp(t, deployInitCode))
 }
@@ -175,8 +175,8 @@ func quillABIEncodingsProp(t require.TestingT, deploy deployFunc) func(*rapid.T)
 			},
 			"length with non-zero most-significant byte": func() {
 				// Only the most-significant byte differs from the signature's
-				// length, so a Quill that overwrote it when writing the
-				// precompile input would have the precompile accept.
+				// length, so a Quill Verifier that overwrote it when writing
+				// the precompile input would have the precompile accept.
 				msb := mldsatest.NotEqual(t, rapid.Byte(), 0, "most-significant byte")
 				enc.length.SetUint64(uint64(sigLen))
 				enc.length[3] |= uint64(msb) << 56
@@ -188,8 +188,8 @@ func quillABIEncodingsProp(t require.TestingT, deploy deployFunc) func(*rapid.T)
 			"truncated within signature": func() {
 				full := enc.calldata()
 				// CALLDATACOPY pads calldata with zeros, so removing only zero
-				// bytes from the end of the signature would leave the
-				// signature unchanged, as seen by the Quill. At least one
+				// bytes from the end of the signature would leave the signature
+				// unchanged, as seen by the Quill Verifier. At least one
 				// non-zero byte of the signature is therefore removed.
 				last := enc.sigPos() + sigLen - 1
 				for last >= enc.sigPos() && full[last] == 0 {

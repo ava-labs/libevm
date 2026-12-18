@@ -186,14 +186,14 @@ index 6a0ac29..226a4ae 100644
 +
 +end EvmYul
 diff --git a/lakefile.lean b/lakefile.lean
-index bdbe015..411b503 100644
+index bdbe015..0921b49 100644
 --- a/lakefile.lean
 +++ b/lakefile.lean
 @@ -65,6 +65,8 @@ extern_lib libleanffi pkg := do
  
  lean_lib «Conform»
  
-+lean_lib «QuillProof»
++lean_lib «QuillVerifierProof»
 +
  @[default_target]
  lean_lib «EvmYul»

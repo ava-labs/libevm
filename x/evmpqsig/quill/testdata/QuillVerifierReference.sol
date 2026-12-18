@@ -3,9 +3,9 @@ pragma solidity 0.8.39;
 
 import "./ERC1271.sol";
 
-// QuillReference is a Solidity equivalent of a Quill, used as a differential-
-// testing oracle so it MUST remain obviously correct.
-contract QuillReference is ERC1271 {
+// QuillVerifierReference is a Solidity equivalent of a Quill Verifier, used as
+// a differential-testing oracle so it MUST remain obviously correct.
+contract QuillVerifierReference is ERC1271 {
     bytes private prefix; // v || pk || c || context, where c is a 32-byte word
     uint256 private immutable sigLength;
     address private immutable precompile;

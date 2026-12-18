@@ -1,14 +1,14 @@
-import QuillProof.Gas
+import QuillVerifierProof.Gas
 
 /-!
 # Liveness
 
-`quill_fwd` runs the Quill forwards, with enough gas, to its `REVERT` or `RETURN`. `quill_spec` combines it
-with `quill` to give the Quill's complete behaviour.
+`quillVerifier_fwd` runs the Quill Verifier forwards, with enough gas, to its `REVERT` or `RETURN`. `quillVerifier_spec` combines it
+with `quillVerifier` to give the Quill Verifier's complete behaviour.
 -/
 
-open EvmYul EVM QuillProof
-namespace QuillProof
+open EvmYul EVM QuillVerifierProof
+namespace QuillVerifierProof
 
 set_option hygiene false in
 macro "eff" : tactic => `(tactic| (
@@ -82,23 +82,23 @@ macro "fwm" d:term "," L:term "," c:term : tactic => `(tactic| (
 theorem notIn_20 {vj : Array UInt256} (h20 : UInt256.ofNat 20 ∈ vj) : X.notIn (some (UInt256.ofNat 20)) vj = false := by
   simp only [X.notIn, X.belongs, Bool.not_eq_false']; exact Array.contains_iff_mem.mpr h20
 
-/-- Gas the Quill uses before its `STATICCALL`. -/
+/-- Gas the Quill Verifier uses before its `STATICCALL`. -/
 def gasPre (sl pl : ℕ) : ℕ := 98 + cm (qw sl pl) + 3 * ((32 + sl + 31) / 32) + 3 * ((pl + 31) / 32)
 
-/-- Gas the Quill uses after its `STATICCALL`. -/
+/-- Gas the Quill Verifier uses after its `STATICCALL`. -/
 def gasPost : ℕ := 52
 
 /-- Starting gas sufficient for an accepted call, where `m` is the precompile's charge. -/
-def quillGas (sl pl m : ℕ) : ℕ := gasPre sl pl + 2600 + m + m / 63 + 1 + gasPost
+def quillVerifierGas (sl pl m : ℕ) : ℕ := gasPre sl pl + 2600 + m + m / 63 + 1 + gasPost
 
 set_option maxHeartbeats 8000000 in
-theorem quill_fwd (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl : 0 < sl) (hpl0 : 0 < pl)
+theorem quillVerifier_fwd (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl : 0 < sl) (hpl0 : 0 < pl)
     (hb : pl + sl + 64 < 2^16)
     (s : EVM.State) (hc : bl s.executionEnv.code = templateList sl pl ++ bl pfx)
     (hpc : s.pc = .ofNat 0) (hstk : s.stack = []) (hmem : bl s.memory = []) (haw : s.activeWords = ⟨0⟩)
     {vj} (h20 : UInt256.ofNat 20 ∈ vj) (k : ℕ) (hγ : 42 ≤ s.gasAvailable.toNat)
     (hok : entryOk s.executionEnv ≠ ⟨0⟩ → s.executionEnv.depth < 1024 ∧
-      quillGas sl pl (mldsaGas (precompileInput s.executionEnv sl pfx)) ≤ s.gasAvailable.toNat) :
+      quillVerifierGas sl pl (mldsaGas (precompileInput s.executionEnv sl pfx)) ≤ s.gasAvailable.toNat) :
     if entryOk s.executionEnv = ⟨0⟩ then ∃ g, X (k + 54) vj s = .ok (.revert g .empty)
     else ∃ s', X (k + 54) vj s = .ok (.success s' s'.H_return) ∧
       s'.returnData = mldsaOut (precompileInput s.executionEnv sl pfx) := by
@@ -146,7 +146,7 @@ theorem quill_fwd (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (
   rw [if_neg he]
   rw [if_pos he] at hH
   obtain ⟨hd, hG⟩ := hok he
-  unfold quillGas gasPre gasPost at hG
+  unfold quillVerifierGas gasPre gasPost at hG
   fw d20 hc, op_jumpdest, 0, 1
   fw d21 hc, op_push (by decide), 0, 3
   fw d23 hc, op_calldataload, 0, 3
@@ -237,14 +237,14 @@ theorem mldsaOut_ne_empty (d : ByteArray) : mldsaOut d ≠ .empty ↔ mldsaVerif
   · rename_i h
     simp [h]
 
-/-- The Quill's complete behaviour, with `I` its execution environment, `g` its starting gas, `d` its call
+/-- The Quill Verifier's complete behaviour, with `I` its execution environment, `g` its starting gas, `d` its call
 depth and `input` the precompile input built from the calldata. Execution with at least 54 steps of fuel:
 1. if it completes, it reverts with empty data iff the call is not accepted, and otherwise succeeds and
    returns `magic` only if `mldsaVerify input` (no false positives);
 2. completes and reverts with empty data if the call is not accepted and `42 ≤ g`;
 3. completes and returns `magic` iff `mldsaVerify input`, otherwise the zero word, if the call is accepted,
-   `d < 1024` and `quillGas sl pl (mldsaGas input) ≤ g` (no false negatives except for depth or gas). -/
-theorem quill_spec (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl : 0 < sl) (hpl0 : 0 < pl)
+   `d < 1024` and `quillVerifierGas sl pl (mldsaGas input) ≤ g` (no false negatives except for depth or gas). -/
+theorem quillVerifier_spec (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) (hsl : 0 < sl) (hpl0 : 0 < pl)
     (hb : pl + sl + 64 < 2^16)
     (s : EVM.State) (hc : bl s.executionEnv.code = templateList sl pl ++ bl pfx)
     (hpc : s.pc = .ofNat 0) (hstk : s.stack = []) (hmem : bl s.memory = []) (haw : s.activeWords = ⟨0⟩)
@@ -258,23 +258,23 @@ theorem quill_spec (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) 
     (entryOk s.executionEnv = ⟨0⟩ → 42 ≤ s.gasAvailable.toNat →
       ∃ g', X f vj s = .ok (.revert g' .empty)) ∧
     (entryOk s.executionEnv ≠ ⟨0⟩ → s.executionEnv.depth < 1024 →
-      quillGas sl pl (mldsaGas (precompileInput s.executionEnv sl pfx)) ≤ s.gasAvailable.toNat →
+      quillVerifierGas sl pl (mldsaGas (precompileInput s.executionEnv sl pfx)) ≤ s.gasAvailable.toNat →
       ∃ s', X f vj s = .ok (.success s'
         (if mldsaVerify (precompileInput s.executionEnv sl pfx) then magic else ⟨0⟩).toByteArray)) := by
   obtain ⟨k, rfl⟩ : ∃ k, f = k + 54 := ⟨f - 54, by omega⟩
   refine ⟨fun r h => ?_, fun he hg => ?_, fun he hd hG => ?_⟩
-  · have := quill sl pl pfx hpl hsl hpl0 hb s hc hpc hstk hmem haw h
+  · have := quillVerifier sl pl pfx hpl hsl hpl0 hb s hc hpc hstk hmem haw h
     split at this <;> simp only at this ⊢
     · exact this
     · obtain ⟨he, b, ho, hv, -⟩ := this
       exact ⟨he, b, ho, hv⟩
-  · have := quill_fwd sl pl pfx hpl hsl hpl0 hb s hc hpc hstk hmem haw h20 k hg (fun h => absurd he h)
+  · have := quillVerifier_fwd sl pl pfx hpl hsl hpl0 hb s hc hpc hstk hmem haw h20 k hg (fun h => absurd he h)
     rwa [if_pos he] at this
-  · have hg : 42 ≤ s.gasAvailable.toNat := by unfold quillGas gasPre at hG; omega
-    have := quill_fwd sl pl pfx hpl hsl hpl0 hb s hc hpc hstk hmem haw h20 k hg (fun _ => ⟨hd, hG⟩)
+  · have hg : 42 ≤ s.gasAvailable.toNat := by unfold quillVerifierGas gasPre at hG; omega
+    have := quillVerifier_fwd sl pl pfx hpl hsl hpl0 hb s hc hpc hstk hmem haw h20 k hg (fun _ => ⟨hd, hG⟩)
     rw [if_neg he] at this
     obtain ⟨s', hX, hrd⟩ := this
-    have hq := quill sl pl pfx hpl hsl hpl0 hb s hc hpc hstk hmem haw hX
+    have hq := quillVerifier sl pl pfx hpl hsl hpl0 hb s hc hpc hstk hmem haw hX
     simp only at hq
     obtain ⟨-, b, ho, -, hbr⟩ := hq
     rw [hrd, mldsaOut_ne_empty] at hbr
@@ -282,4 +282,4 @@ theorem quill_spec (sl pl : ℕ) (pfx : ByteArray) (hpl : (bl pfx).length = pl) 
     rw [hX, ho]
     cases b <;> cases hV : mldsaVerify (precompileInput s.executionEnv sl pfx) <;> simp_all
 
-end QuillProof
+end QuillVerifierProof

@@ -1,6 +1,6 @@
-import QuillProof.Ops
+import QuillVerifierProof.Ops
 
-namespace QuillProof
+namespace QuillVerifierProof
 open EvmYul EVM
 
 theorem toExecute_mldsa (σ : AccountMap .EVM) : toExecute .EVM σ mldsaPrecompile = .Precompiled mldsaPrecompile := by
@@ -136,4 +136,4 @@ theorem op_staticcall {I s s' pc gas dst io is oo os stk M rd f c g}
     rw [hmem', pv_write _ _ _ _ _ _ (by omega) (by omega) (by omega), hn', hoo]
     simp only [wmem, hM]
 
-end QuillProof
+end QuillVerifierProof

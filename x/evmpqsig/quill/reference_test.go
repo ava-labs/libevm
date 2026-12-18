@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package quills
+package quill
 
 import (
 	"bytes"
@@ -38,12 +38,12 @@ import (
 	_ "embed"
 )
 
-//go:generate solc-v0.8.39 --evm-version cancun --abi --bin --overwrite -o testdata testdata/QuillReference.sol
+//go:generate solc-v0.8.39 --evm-version cancun --abi --bin --overwrite -o testdata testdata/QuillVerifierReference.sol
 
 var (
-	//go:embed testdata/QuillReference.abi
+	//go:embed testdata/QuillVerifierReference.abi
 	referenceABIJSON string
-	//go:embed testdata/QuillReference.bin
+	//go:embed testdata/QuillVerifierReference.bin
 	referenceBinHex string
 
 	referenceABI abi.ABI
@@ -62,19 +62,20 @@ func init() {
 	}
 }
 
-// deployReference deploys testdata/QuillReference.sol, the Solidity equivalent
-// of a Quill.
+// deployReference deploys testdata/QuillVerifierReference.sol, the Solidity
+// equivalent of a Quill Verifier.
 func deployReference(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, context string, precompile common.Address) common.Address {
 	args, err := referenceABI.Pack("", pk.Bytes(), []byte(context), precompile)
 	require.NoErrorf(t, err, "%T.Pack(<constructor arguments>)", referenceABI)
 	_, addr, err := create(evm, slices.Concat(referenceBin, args))
-	require.NoError(t, err, "deploying testdata/QuillReference.sol")
+	require.NoError(t, err, "deploying testdata/QuillVerifierReference.sol")
 	return addr
 }
 
-// TestQuillSolidityDifferential demonstrates that a Quill returns the same as the
-// Solidity reference implementation, except that where the reference's ABI
-// decoder reverts, a Quill MUST instead reject the signature.
+// TestQuillSolidityDifferential demonstrates that a Quill Verifier returns the
+// same as the Solidity reference implementation, except that where the
+// reference's ABI decoder reverts, a Quill Verifier MUST instead reject the
+// signature.
 func TestQuillSolidityDifferential(t *testing.T) {
 	rapid.Check(t, quillSolidityDifferentialProp(t, deployInitCode))
 }
@@ -126,8 +127,9 @@ func quillSolidityDifferentialProp(t require.TestingT, deploy deployFunc) func(*
 		want, _, refErr := evm.Call(
 			caller,
 			ref,
-			// CALLDATALOAD and CALLDATACOPY read zeros beyond the end of calldata,
-			// so the reference is explicitly given the zeros that a Quill might read.
+			// CALLDATALOAD and CALLDATACOPY read zeros beyond the end of
+			// calldata, so the reference is explicitly given the zeros that a
+			// Quill Verifier might read.
 			slices.Concat(calldata, make([]byte, 32+len(s.Sig))),
 			gas,
 			&value,
@@ -136,16 +138,17 @@ func quillSolidityDifferentialProp(t require.TestingT, deploy deployFunc) func(*
 		case refErr == nil:
 			// Identical behaviour is required.
 		case value.IsZero() && bytes.HasPrefix(calldata, isValidSignatureABI.ID):
-			// Where the reference's ABI decoder reverts, a Quill instead rejects.
+			// Where the reference's ABI decoder reverts, a Quill Verifier
+			// instead rejects.
 			want, wantErr = mldsatest.QuillRejectionReturnData(), nil
 		default:
 			want, wantErr = nil, testerr.Equals(vm.ErrExecutionReverted)
 		}
 
 		got, _, err := evm.Call(caller, quill, calldata, gas, &value)
-		assert.Equalf(t, want, got, "Quill isValidSignature(<%s>) compared to Solidity reference", corruption)
+		assert.Equalf(t, want, got, "isValidSignature(<%s>) compared to QuillVerifierReference", corruption)
 		if diff := testerr.Diff(err, wantErr); diff != "" {
-			t.Errorf("Quill isValidSignature(<%s>) %s", corruption, diff)
+			t.Errorf("isValidSignature(<%s>) %s", corruption, diff)
 		}
 	}
 }

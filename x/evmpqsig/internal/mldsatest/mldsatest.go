@@ -158,7 +158,7 @@ func MagicWord() []byte {
 }
 
 // QuillRejectionReturnData returns the same data as would be propagated by
-// a [vm.EVM] when a Quill rejects a signature.
+// a [vm.EVM] when a Quill Verifier rejects a signature.
 func QuillRejectionReturnData() []byte {
 	return make([]byte, 32)
 }
@@ -184,7 +184,7 @@ func RequirePrecompileAcceptSig(t require.TestingT, got []byte, err error, msg s
 }
 
 // RequireQuillAcceptSig fails t unless got and err are the result of a Quill
-// accepting a signature: [MagicWord] and a nil error.
+// Verifier accepting a signature: [MagicWord] and a nil error.
 func RequireQuillAcceptSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
 	if t, ok := helper(t); ok {
 		t.Helper()
@@ -202,7 +202,7 @@ func RequirePrecompileRejectSig(t require.TestingT, got []byte, err error, msg s
 }
 
 // RequireQuillRejectSig fails t unless got and err are the result of a Quill
-// rejecting a signature: a zero word and a nil error.
+// Verifier rejecting a signature: a zero word and a nil error.
 func RequireQuillRejectSig(t require.TestingT, got []byte, err error, msg string, args ...any) {
 	if t, ok := helper(t); ok {
 		t.Helper()

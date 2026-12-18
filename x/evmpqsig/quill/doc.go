@@ -14,11 +14,12 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-// Package quills provides the Quill Verifier (Quill): an ERC-1271 contract,
-// written in [specops], that verifies ML-DSA signatures with the
+// Package quill provides the Quill Verifier: an ERC-1271 contract, written in
+// [specops], that verifies ML-DSA signatures with the
 // [github.com/ava-labs/libevm/x/evmpqsig.MLDSAPrecompile] and couples a single
-// public key to an address by storing the public key in the Quill's own code.
-package quills
+// public key to an address by storing the public key in the Quill Verifier's
+// own code.
+package quill
 
 import "github.com/arr4n/specops"
 

@@ -1,4 +1,4 @@
-import QuillProof.Main
+import QuillVerifierProof.Main
 
 /-!
 # Gas-checked execution
@@ -7,8 +7,8 @@ Lemmas for running `X` forwards with enough gas: one step of `X` (`fwd`, `fwd_fi
 `STATICCALL` to the ML-DSA precompile (`fwd_call`), with the gas left afterwards.
 -/
 
-open EvmYul EVM QuillProof
-namespace QuillProof
+open EvmYul EVM QuillVerifierProof
+namespace QuillVerifierProof
 
 theorem toNat_sub_ofNat (a : UInt256) (c : ℕ) (h : c ≤ a.toNat) : (a - .ofNat c).toNat = a.toNat - c := by
   obtain ⟨⟨a, ha⟩⟩ := a
@@ -120,7 +120,7 @@ theorem M_pos {a f l : ℕ} (h : 0 < l) : MachineState.M a f l = max a ((f + l +
 theorem mec (s : EVM.State) (w : Operation .EVM) :
     memoryExpansionCost s w = cm (memoryExpansionCost.μᵢ' s w).toNat - cm s.activeWords.toNat := rfl
 
-/-- Memory words the Quill uses. -/
+/-- Memory words the Quill Verifier uses. -/
 def qw (sl pl : ℕ) : ℕ := (pl + sl + 64 + 31) / 32
 
 theorem Θ_fuel (f : ℕ) blobs cA gbh blocks σ σ₀ A s o r p' g p v v' d e H w :
@@ -304,4 +304,4 @@ theorem fwd_call {I s pc dst is stk M rd vj K γ d}
     show st'.activeWords = _
     rw [haw]; rfl
 
-end QuillProof
+end QuillVerifierProof

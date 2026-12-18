@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package quills
+package quill
 
 import (
 	"bytes"
@@ -128,9 +128,9 @@ type tb interface {
 	Helper()
 }
 
-// A deployFunc deploys a Quill's runtime code, returning its address. Tests of
-// runtime behaviour accept a deployFunc so they can be reused for mutation
-// testing.
+// A deployFunc deploys a Quill Verifier's runtime code, returning its address.
+// Tests of runtime behaviour accept a deployFunc so they can be reused for
+// mutation testing.
 type deployFunc func(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, context string, precompile common.Address) common.Address
 
 var _ deployFunc = deployInitCode
@@ -239,7 +239,7 @@ func quillProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 			"tampered signature": func() {
 				mldsatest.TamperWith(t, s.Sig, "signature")
 			},
-			"Quill with other context": func() {
+			"Quill Verifier with other context": func() {
 				other := mldsatest.NotEqual(t, mldsatest.GenContext, s.Context, "other context")
 				addr = deploy(t, evm, s.SK.PublicKey(), other, precompileAddr)
 			},
@@ -256,8 +256,8 @@ func quillProp(t require.TestingT, deploy deployFunc) func(*rapid.T) {
 	}
 }
 
-// TestQuillTrailingBytes demonstrates why a Quill MUST pass the ABI length of
-// the signature to the precompile instead of the expected length: the
+// TestQuillTrailingBytes demonstrates why a Quill Verifier MUST pass the ABI
+// length of the signature to the precompile instead of the expected length: the
 // precompile would otherwise treat trailing bytes as a prefix of the hash.
 func TestQuillTrailingBytes(t *testing.T) {
 	rapid.Check(t, quillTrailingBytesProp(t, deployInitCode))
@@ -295,12 +295,13 @@ func quillTrailingBytesProp(t require.TestingT, deploy deployFunc) func(*rapid.T
 			)
 		}
 
-		// A Quill that passed the expected signature length would have the
-		// precompile accept, because (smuggler || hijackedHash) == (sig || msg).
+		// A Quill Verifier that passed the expected signature length would have
+		// the precompile accept, because
+		// (smuggler || hijackedHash) == (sig || msg).
 		got, err := evmpqsig.MLDSAPrecompile{}.Run(inputWithSigLen(len(s.Sig)))
 		mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(<trailing bytes as message prefix>)", evmpqsig.MLDSAPrecompile{})
 		// But the ABI length is that of the smuggler, which the precompile
-		// rejects, as does the Quill that passes it.
+		// rejects, as does the Quill Verifier that passes it.
 		got, err = evmpqsig.MLDSAPrecompile{}.Run(inputWithSigLen(len(smuggler)))
 		mldsatest.RequirePrecompileRejectSig(t, got, err, "%T.Run(<trailing bytes with their length>)", evmpqsig.MLDSAPrecompile{})
 		addr := deploy(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)

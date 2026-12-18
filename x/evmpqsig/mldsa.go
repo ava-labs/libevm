@@ -87,10 +87,11 @@ func (MLDSA) verify(pk *mldsa.PublicKey, msg, sig []byte, context string) bool {
 // byte of its encoding after the 32-byte seed, rho, is zero.
 //
 // FIPS 204 accepts, for any such key, a signature that anyone can compute
-// without the private key. Such a key is unlikely to be chosen deliberately
-// but is what a failure to initialise a public key, e.g. in storage or in a
-// Quill, results in, so [MLDSAPrecompile] rejects every signature for it. Other keys
-// that allow keyless forgery are deliberately not detected; see the README.
+// without the private key. Such a key is unlikely to be chosen deliberately but
+// is what a failure to initialise a public key, e.g. in storage or in a Quill
+// Verifier, results in, so [MLDSAPrecompile] rejects every signature for it.
+// Other keys that allow keyless forgery are deliberately not detected; see the
+// README.
 func ZeroMLDSAPublicKey(pk *mldsa.PublicKey) bool {
 	return zeroMLDSAPublicKey(pk.Bytes())
 }

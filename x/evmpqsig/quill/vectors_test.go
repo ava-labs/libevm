@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package quills
+package quill
 
 import (
 	"crypto/mldsa"
@@ -201,12 +201,12 @@ func TestVectors(t *testing.T) {
 
 			t.Run("Quill", func(t *testing.T) {
 				if len(msg) != common.HashLength {
-					t.Skipf("Quills only verify 32-byte hashes; message is %d bytes", len(msg))
+					t.Skipf("Quill Verifiers only verify 32-byte hashes; message is %d bytes", len(msg))
 				}
 				pk, err := mldsa.NewPublicKey(params, pub)
 				if err != nil {
 					require.Falsef(t, hv.Valid, "mldsa.NewPublicKey(%s, ...) error %v for valid vector", params, err)
-					t.Skipf("Invalid public key can't be used to deploy a Quill: %v", err)
+					t.Skipf("Invalid public key can't be used to deploy a Quill Verifier: %v", err)
 				}
 				if hv.ZeroPublicKey {
 					_, err := InitCode(pk, string(ctx), precompileAddr)
@@ -217,9 +217,9 @@ func TestVectors(t *testing.T) {
 				addr := deployInitCode(t, evm, pk, string(ctx), precompileAddr)
 				got, _, err := isValidSignature(t, evm, addr, common.Hash(msg), sig)
 				if hv.Valid {
-					mldsatest.RequireQuillAcceptSig(t, got, err, "Quill verifying valid vector")
+					mldsatest.RequireQuillAcceptSig(t, got, err, "isValidSignature(<valid vector>)")
 				} else {
-					mldsatest.RequireQuillRejectSig(t, got, err, "Quill verifying invalid vector")
+					mldsatest.RequireQuillRejectSig(t, got, err, "isValidSignature(<invalid vector>)")
 				}
 			})
 		})

@@ -3,11 +3,11 @@ import EvmYul.EVM.Semantics
 /-!
 # `ByteArray` as `List UInt8`
 
-Every `ByteArray` operation used by the Quill's execution is normalised to
+Every `ByteArray` operation used by the Quill Verifier's execution is normalised to
 operations on `List UInt8` via `bl`.
 -/
 
-namespace QuillProof
+namespace QuillVerifierProof
 
 open EvmYul
 
@@ -243,4 +243,4 @@ theorem length_toByteArray (v : UInt256) : (bl v.toByteArray).length = 32 := by
   simp only [Nat.cast_ofNat] at this
   omega
 
-end QuillProof
+end QuillVerifierProof

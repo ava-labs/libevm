@@ -14,7 +14,7 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package quills
+package quill
 
 import (
 	"crypto/mldsa"
@@ -28,11 +28,11 @@ import (
 // defined by FIPS 204.
 const maxContextLength = 255
 
-// InitCode returns the init code of a Quill that verifies ML-DSA signatures by
-// pk, with the context string, by calling the
-// [github.com/ava-labs/libevm/x/evmpqsig.MLDSAPrecompile] at the specified address.
-// The public key and context are stored in the Quill's own code, coupling the
-// Quill's address to both.
+// InitCode returns the init code of a Quill Verifier that verifies ML-DSA
+// signatures by pk, with the context string, by calling the
+// [github.com/ava-labs/libevm/x/evmpqsig.MLDSAPrecompile] at the specified
+// address. The public key and context are stored in the Quill Verifier's own
+// code, coupling the Quill Verifier's address to both.
 //
 // `isValidSignature(bytes32 hash, bytes signature)` returns the ERC-1271
 // magic value if `signature`, as returned by [Signature], is valid over
@@ -44,10 +44,10 @@ const maxContextLength = 255
 // true for it, as the precompile rejects every signature for such keys, but
 // other keys that allow keyless forgery are not detected.
 //
-// The context MUST NOT be longer than 255 bytes. Any shorter context,
-// including an empty one, is accepted, but a non-empty context unique to Quills
+// The context MUST NOT be longer than 255 bytes. Any shorter context, including
+// an empty one, is accepted, but a non-empty context unique to Quill Verifiers
 // is RECOMMENDED so that signatures over 32-byte messages for other purposes
-// can't be used with a Quill.
+// can't be used with a Quill Verifier.
 func InitCode(pk *mldsa.PublicKey, context string, precompile common.Address) ([]byte, error) {
 	rt, err := runtimeCode(pk, context, precompile)
 	if err != nil {
@@ -62,7 +62,7 @@ func InitCode(pk *mldsa.PublicKey, context string, precompile common.Address) ([
 
 // InitCodeHash returns the hash of [InitCode] with the same arguments, which is
 // the hash required by [crypto.CreateAddress2] to compute the address of a
-// Quill deployed with CREATE2.
+// Quill Verifier deployed with CREATE2.
 func InitCodeHash(pk *mldsa.PublicKey, context string, precompile common.Address) (common.Hash, error) {
 	init, err := InitCode(pk, context, precompile)
 	if err != nil {
