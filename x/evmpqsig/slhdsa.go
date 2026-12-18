@@ -45,6 +45,10 @@ type slhDSAPrecompile = Precompile[
 	slhDSAParams,
 ]
 
+func (slhDSA) Name() string {
+	return "SLH-DSA"
+}
+
 func (slhDSA) params(s byte) (slhDSAParams, bool) {
 	id := slhdsa.ID(s)
 	if !id.IsValid() {
@@ -53,7 +57,7 @@ func (slhDSA) params(s byte) (slhDSAParams, bool) {
 	return slhDSAParams{id, id.Scheme()}, true
 }
 
-func (slhDSA) paramSetOf(pk *slhdsa.PublicKey) (byte, slhDSAParams, error) {
+func (slhDSA) ParamSetOf(pk *slhdsa.PublicKey) (byte, slhDSAParams, error) {
 	if !pk.ID.IsValid() {
 		return 0, slhDSAParams{}, fmt.Errorf("invalid %T(%[1]v)", pk.ID)
 	}
@@ -76,7 +80,7 @@ func (slhDSA) pk(algo slhDSAParams, pub []byte) (*slhdsa.PublicKey, error) {
 	return pk, nil
 }
 
-func (slhDSA) marshalPK(pk *slhdsa.PublicKey) ([]byte, error) {
+func (slhDSA) MarshalPK(pk *slhdsa.PublicKey) ([]byte, error) {
 	return pk.MarshalBinary()
 }
 

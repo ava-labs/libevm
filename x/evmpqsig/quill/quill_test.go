@@ -137,7 +137,7 @@ var _ deployFunc = deployInitCode
 
 // deployInitCode deploys the output of [InitCode].
 func deployInitCode(t require.TestingT, evm *vm.EVM, pk *mldsa.PublicKey, context string, precompile common.Address) common.Address {
-	data, err := InitCode(pk, context, precompile)
+	data, err := InitCode[evmpqsig.MLDSA](pk, context, precompile)
 	require.NoErrorf(t, err, "InitCode(%s public key, ...)", pk.Parameters())
 
 	_, addr, err := create(evm, data)
@@ -189,16 +189,16 @@ func quillDeployedCodeProp(t require.TestingT) func(*rapid.T) {
 		s := mldsatest.DrawSigned(t, rapid.Just([]byte{}))
 		addr := deployInitCode(t, evm, s.SK.PublicKey(), s.Context, precompileAddr)
 
-		initHash, err := InitCodeHash(s.SK.PublicKey(), s.Context, precompileAddr)
+		initHash, err := InitCodeHash[evmpqsig.MLDSA](s.SK.PublicKey(), s.Context, precompileAddr)
 		require.NoErrorf(t, err, "InitCodeHash(%s public key, ...)", s.Params())
-		init, err := InitCode(s.SK.PublicKey(), s.Context, precompileAddr)
+		init, err := InitCode[evmpqsig.MLDSA](s.SK.PublicKey(), s.Context, precompileAddr)
 		require.NoErrorf(t, err, "InitCode(%s public key, ...)", s.Params())
 		salt := mldsatest.GenHash.Draw(t, "salt")
 		_, addr2, _, err := evm.Create2(deployer, init, 30e6, uint256.NewInt(0), new(uint256.Int).SetBytes(salt[:]))
 		require.NoErrorf(t, err, "%T.Create2(..., InitCode(), ...)", evm)
 		require.Equalf(t, crypto.CreateAddress2(deployer.Address(), salt, initHash[:]), addr2, "crypto.CreateAddress2(deployer, salt, InitCodeHash()) vs CREATE2 address")
 
-		wantHash, err := CodeHash(s.SK.PublicKey(), s.Context, precompileAddr)
+		wantHash, err := CodeHash[evmpqsig.MLDSA](s.SK.PublicKey(), s.Context, precompileAddr)
 		require.NoErrorf(t, err, "CodeHash(%s public key, ...)", s.Params())
 		require.Equal(t, wantHash, evm.StateDB.GetCodeHash(addr), "CodeHash() vs hash of deployed code")
 
@@ -327,7 +327,7 @@ func quillConstructorProp(t require.TestingT) func(*rapid.T) {
 
 		s := mldsatest.DrawSigned(t, rapid.Just([]byte{}))
 		params := s.Params()
-		data, err := InitCode(s.SK.PublicKey(), s.Context, precompileAddr)
+		data, err := InitCode[evmpqsig.MLDSA](s.SK.PublicKey(), s.Context, precompileAddr)
 		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
 
 		ctx := slices.Concat(lengthWord(len(s.Context)), []byte(s.Context)) // c || context
@@ -359,12 +359,12 @@ func TestZeroPublicKey(t *testing.T) {
 		require.NoErrorf(t, err, "mldsatest.ZeroT1PublicKey(%s, %#x)", params, rho)
 		context := mldsatest.GenContext.Draw(t, "context")
 
-		_, err = InitCode(pk, context, precompileAddr)
-		require.ErrorIsf(t, err, errZeroPublicKey, "InitCode(<zero %s public key>, ...)", params)
-		_, err = CodeHash(pk, context, precompileAddr)
-		require.ErrorIsf(t, err, errZeroPublicKey, "CodeHash(<zero %s public key>, ...)", params)
-		_, err = InitCodeHash(pk, context, precompileAddr)
-		require.ErrorIsf(t, err, errZeroPublicKey, "InitCodeHash(<zero %s public key>, ...)", params)
+		_, err = InitCode[evmpqsig.MLDSA](pk, context, precompileAddr)
+		require.ErrorIsf(t, err, evmpqsig.ErrZeroMLDSAPublicKey, "InitCode(<zero %s public key>, ...)", params)
+		_, err = CodeHash[evmpqsig.MLDSA](pk, context, precompileAddr)
+		require.ErrorIsf(t, err, evmpqsig.ErrZeroMLDSAPublicKey, "CodeHash(<zero %s public key>, ...)", params)
+		_, err = InitCodeHash[evmpqsig.MLDSA](pk, context, precompileAddr)
+		require.ErrorIsf(t, err, evmpqsig.ErrZeroMLDSAPublicKey, "InitCodeHash(<zero %s public key>, ...)", params)
 	})
 }
 
@@ -405,7 +405,7 @@ func TestQuillConstructorNonZeroValue(t *testing.T) {
 	value := uint256.NewInt(1)
 
 	for _, params := range paramset.All() {
-		data, err := InitCode(mldsatest.MustKey(t, params).PublicKey(), "", precompileAddr)
+		data, err := InitCode[evmpqsig.MLDSA](mldsatest.MustKey(t, params).PublicKey(), "", precompileAddr)
 		require.NoErrorf(t, err, "InitCode(%s public key, ...)", params)
 
 		got, _, _, err := evm.Create(deployer, data, 30e6, value)

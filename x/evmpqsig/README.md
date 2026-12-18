@@ -98,6 +98,7 @@ import (
 	"github.com/ava-labs/libevm/common"
 	"github.com/ava-labs/libevm/core/types"
 	"github.com/ava-labs/libevm/crypto"
+	"github.com/ava-labs/libevm/x/evmpqsig"
 	"github.com/ava-labs/libevm/x/evmpqsig/quill"
 )
 
@@ -105,7 +106,7 @@ import (
 // A direct deployment with {To: nil, Data: initCode} works but is NOT
 // RECOMMENDED, as the resulting CREATE address doesn't commit to the public key.
 deployer := common.HexToAddress("0x4e59b44847b379578588920cA78FbF26c0B4956C")
-initCode, err := quill.InitCode(sk.PublicKey(), context, precompileAddress)
+initCode, err := quill.InitCode[evmpqsig.MLDSA](sk.PublicKey(), context, precompileAddress)
 tx := types.NewTx(&types.DynamicFeeTx{
 	To:   &deployer,
 	Data: append(salt[:], initCode...),
@@ -113,7 +114,7 @@ tx := types.NewTx(&types.DynamicFeeTx{
 })
 
 // Address, computable without deploying
-initCodeHash, err := quill.InitCodeHash(sk.PublicKey(), context, precompileAddress)
+initCodeHash, err := quill.InitCodeHash[evmpqsig.MLDSA](sk.PublicKey(), context, precompileAddress)
 verifier := crypto.CreateAddress2(deployer, salt, initCodeHash[:])
 
 // Signing; the message MUST be the hash passed to isValidSignature() and the

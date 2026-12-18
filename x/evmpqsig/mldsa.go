@@ -47,11 +47,17 @@ type MLDSAPrecompile = Precompile[
 	mldsa.Parameters,
 ]
 
+// Name implements the respective method on the [Scheme] interface.
+func (MLDSA) Name() string {
+	return "ML-DSA"
+}
+
 func (MLDSA) params(s byte) (mldsa.Parameters, bool) {
 	return paramset.FromSelector(s)
 }
 
-func (MLDSA) paramSetOf(pk *mldsa.PublicKey) (byte, mldsa.Parameters, error) {
+// ParamSetOf implements the respective method on the [Scheme] interface.
+func (MLDSA) ParamSetOf(pk *mldsa.PublicKey) (byte, mldsa.Parameters, error) {
 	params := pk.Parameters()
 	sel, ok := paramset.Selector(params)
 	if !ok {
@@ -70,18 +76,27 @@ func (MLDSA) msg(msg []byte) []byte {
 
 func (MLDSA) pk(params mldsa.Parameters, pub []byte) (*mldsa.PublicKey, error) {
 	if zeroMLDSAPublicKey(pub) {
-		return nil, errors.New("zero-t1 public key")
+		return nil, ErrZeroMLDSAPublicKey
 	}
 	return mldsa.NewPublicKey(params, pub)
 }
 
-func (MLDSA) marshalPK(pk *mldsa.PublicKey) ([]byte, error) {
+// MarshalPK implements the respective method on the [Scheme] interface. It
+// returns [ErrZeroMLDSAPublicKey] if [ZeroMLDSAPublicKey] returns true for pk.
+func (MLDSA) MarshalPK(pk *mldsa.PublicKey) ([]byte, error) {
+	if ZeroMLDSAPublicKey(pk) {
+		return nil, ErrZeroMLDSAPublicKey
+	}
 	return pk.Bytes(), nil
 }
 
 func (MLDSA) verify(pk *mldsa.PublicKey, msg, sig []byte, context string) bool {
 	return mldsa.Verify(pk, msg, sig, &mldsa.Options{Context: context}) == nil
 }
+
+// ErrZeroMLDSAPublicKey is returned for a public key for which
+// [ZeroMLDSAPublicKey] returns true.
+var ErrZeroMLDSAPublicKey = errors.New("zero ML-DSA public key (t1 = 0)")
 
 // ZeroMLDSAPublicKey reports whether pk's t1 component is zero, i.e. whether every
 // byte of its encoding after the 32-byte seed, rho, is zero.

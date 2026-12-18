@@ -209,8 +209,8 @@ func TestVectors(t *testing.T) {
 					t.Skipf("Invalid public key can't be used to deploy a Quill Verifier: %v", err)
 				}
 				if hv.ZeroPublicKey {
-					_, err := InitCode(pk, string(ctx), precompileAddr)
-					require.ErrorIsf(t, err, errZeroPublicKey, "InitCode(<zero %s public key>, ...)", params)
+					_, err := InitCode[evmpqsig.MLDSA](pk, string(ctx), precompileAddr)
+					require.ErrorIsf(t, err, evmpqsig.ErrZeroMLDSAPublicKey, "InitCode(<zero %s public key>, ...)", params)
 					return
 				}
 

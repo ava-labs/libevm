@@ -17,36 +17,40 @@
 package quill
 
 import (
-	"crypto/mldsa"
-	"errors"
 	"fmt"
 
+	"github.com/arr4n/specops/mut"
+	"github.com/arr4n/specops/stack"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/holiman/uint256"
 
-	. "github.com/arr4n/specops" //lint:ignore ST1001 SpecOps DSL is designed to be dot-imported
-	"github.com/arr4n/specops/stack"
-
-	"github.com/arr4n/specops/mut"
 	"github.com/ava-labs/libevm/x/evmpqsig"
-	"github.com/ava-labs/libevm/x/evmpqsig/internal/paramset"
-)
 
-var errZeroPublicKey = errors.New("zero public key (t1 = 0)")
+	. "github.com/arr4n/specops" //lint:ignore ST1001 SpecOps DSL is designed to be dot-imported
+)
 
 // runtimeCode returns the runtime code, which ends with v || pk || c ||
 // context, the prefix of the precompile input, where c is a 32-byte word.
-func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address) (Code, error) {
-	params := pk.Parameters()
-	keyType, ok := paramset.Selector(params)
-	if !ok {
-		return nil, fmt.Errorf("unsupported ML-DSA parameters %s", params)
+func runtimeCode[
+	S evmpqsig.Scheme[PK, Msg, Ctx, Params],
+	PK, Msg any,
+	Ctx evmpqsig.DomainSeparator,
+	Params evmpqsig.ParamSet,
+](pk PK, context Ctx, precompile common.Address) (Code, error) {
+	var sc S
+	keyType, params, err := sc.ParamSetOf(pk)
+	if err != nil {
+		return nil, err
 	}
-	if evmpqsig.ZeroMLDSAPublicKey(pk) {
-		return nil, errZeroPublicKey
+	pkBytes, err := sc.MarshalPK(pk)
+	if err != nil {
+		return nil, fmt.Errorf("marshalling %s public key: %w", params.String(), err)
+	}
+	if n, want := len(pkBytes), params.PublicKeySize(); n != want {
+		return nil, fmt.Errorf("%s public key marshalled to %d bytes; MUST be %d", params.String(), n, want)
 	}
 	if n := len(context); n > maxContextLength {
-		return nil, fmt.Errorf("context of length %d exceeds FIPS 204 maximum of %d", n, maxContextLength)
+		return nil, fmt.Errorf("context of length %d exceeds %s maximum of %d", n, sc.Name(), maxContextLength)
 	}
 
 	//       calldata pos | contents      | bytes
@@ -162,7 +166,7 @@ func runtimeCode(pk *mldsa.PublicKey, context string, precompile common.Address)
 
 		Label(inputPrefixPos),
 		Raw{keyType},
-		Raw(pk.Bytes()),
+		Raw(pkBytes),
 		Raw(lengthWord(len(context))),
 		Raw(context),
 	}, nil

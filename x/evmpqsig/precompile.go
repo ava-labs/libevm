@@ -30,24 +30,34 @@ import (
 // A Scheme is a signature scheme, such as ML-DSA (FIPS 204), that [Precompile]
 // verifies. PK is the scheme's public-key type, Msg and Ctx are its
 // representations of the message and context string, respectively, and Params
-// is its [ParamSet] type. Its methods are unexported so only this package can
-// implement it; see [MLDSA].
+// is its [ParamSet] type. Some of its methods are unexported so only this
+// package can implement it; see [MLDSA].
+//
+// Name returns the scheme's name, e.g. "ML-DSA". ParamSetOf returns the
+// selector and parameter set of a public key, and MarshalPK returns the public
+// key's encoding, as used in [Precompile] input. MarshalPK MAY return an error
+// if it deems the key invalid, e.g. ML-DSA keys with all-zero t1.
 //
 // The zero value MUST be ready to use and methods MUST NOT rely on persisted
 // state although they MAY cache values.
-type Scheme[PK, Msg, Ctx any, Params ParamSet] interface {
+type Scheme[PK, Msg any, Ctx DomainSeparator, Params ParamSet] interface {
+	Name() string
+
 	params(byte) (Params, bool)
-	paramSetOf(PK) (byte, Params, error)
+	ParamSetOf(PK) (byte, Params, error)
 	ctx([]byte) Ctx
 	msg([]byte) Msg
 	pk(Params, []byte) (PK, error)
-	marshalPK(PK) ([]byte, error)
+	MarshalPK(PK) ([]byte, error)
 	verify(PK, Msg, []byte, Ctx) bool
 
 	invalidInputGas() uint64
 	baseGas(Params) (uint64, bool)
 	gasPerMessageWord() uint64
 }
+
+// A DomainSeparator is a [Scheme]'s representation of a context string.
+type DomainSeparator interface{ ~string | ~[]byte }
 
 // A ParamSet is a parameter set of a [Scheme], e.g. ML-DSA-65, and is identified
 // by the selector byte in [Precompile] input. PublicKeySize and SignatureSize
@@ -90,7 +100,8 @@ type ParamSet interface {
 // an address without the precompile fails closed.
 type Precompile[
 	S Scheme[PK, Msg, Ctx, Params],
-	PK, Msg, Ctx any,
+	PK, Msg any,
+	Ctx DomainSeparator,
 	Params ParamSet,
 ] struct{}
 
@@ -98,7 +109,8 @@ type Precompile[
 // constituent parts. It is effectively the inverse of [input].
 type parsedInput[
 	S Scheme[PK, Msg, Ctx, Params],
-	PK, Msg, Ctx any,
+	PK, Msg any,
+	Ctx DomainSeparator,
 	Params ParamSet,
 ] struct {
 	params  Params
@@ -219,11 +231,11 @@ func readUint256(in *cryptobyte.String) (x uint256.Int, ok bool) {
 func Input[
 	S Scheme[PK, Msg, Ctx, Params],
 	PK, Msg any,
-	Ctx interface{ ~string | ~[]byte },
+	Ctx DomainSeparator,
 	Params ParamSet,
 ](pk PK, sig []byte, context Ctx, msg []byte) ([]byte, error) {
 	var sc S
-	sel, params, err := sc.paramSetOf(pk)
+	sel, params, err := sc.ParamSetOf(pk)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +245,7 @@ func Input[
 	if n := len(context); n > maxContextLength {
 		return nil, fmt.Errorf("context of length %d exceeds maximum of %d", n, maxContextLength)
 	}
-	pub, err := sc.marshalPK(pk)
+	pub, err := sc.MarshalPK(pk)
 	if err != nil {
 		return nil, err
 	}
