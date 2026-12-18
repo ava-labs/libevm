@@ -38,7 +38,7 @@ import (
 	_ "embed"
 )
 
-//go:generate solc-v0.8.39 --evm-version cancun --abi --bin --overwrite -o testdata testdata/QuillVerifierReference.sol
+//go:generate solc-v0.8.39 --evm-version cancun --no-cbor-metadata --abi --bin --overwrite -o testdata testdata/QuillVerifierReference.sol
 
 var (
 	//go:embed testdata/QuillVerifierReference.abi
