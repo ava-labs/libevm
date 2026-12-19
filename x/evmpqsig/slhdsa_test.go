@@ -14,6 +14,8 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
+//go:build experimental
+
 package evmpqsig_test
 
 import (
@@ -21,9 +23,7 @@ import (
 	"testing"
 
 	"github.com/ava-labs/libevm/x/evmpqsig/internal/mldsatest"
-	"github.com/ava-labs/libevm/x/evmpqsig/quill"
 	"github.com/cloudflare/circl/sign/slhdsa"
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/require"
 
 	. "github.com/ava-labs/libevm/x/evmpqsig"
@@ -47,14 +47,3 @@ func TestSLHDSAHappyPath(t *testing.T) {
 	got, err := sut.Run(calldata)
 	mldsatest.RequirePrecompileAcceptSig(t, got, err, "%T.Run(%#x)", sut, calldata)
 }
-
-type (
-	quillFuncSig[Ret any] func(*slhdsa.PublicKey, []byte, common.Address) (Ret, error)
-	quillHashFunc         = quillFuncSig[common.Hash]
-)
-
-var (
-	_ quillFuncSig[[]byte] = quill.InitCode[SLHDSA]
-	_ quillHashFunc        = quill.InitCodeHash[SLHDSA]
-	_ quillHashFunc        = quill.CodeHash[SLHDSA]
-)

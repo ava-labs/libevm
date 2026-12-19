@@ -121,6 +121,9 @@ jobs:
 
   go_test_x:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tags: ["", "experimental"]
     defaults:
       run:
         working-directory: ./x
@@ -130,7 +133,7 @@ jobs:
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: "./x/go.mod"
-      - run: go test ./...
+      - run: go test -tags "${{ matrix.tags }}" ./...
 
   go_generate:
     env:

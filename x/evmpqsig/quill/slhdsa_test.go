@@ -14,13 +14,25 @@
 // along with the go-ethereum library. If not, see
 // <http://www.gnu.org/licenses/>.
 
-package evmpqsig
+//go:build experimental
 
-// Export the internal types for use in the `evmpqsig_test` package that
-// `slhdsa_test.go` uses to break the circular dependency with the `quill`
-// package. This is a hacky workaround that will disappear once the SLH-DSA
-// implementations are no longer package-internal.
-type (
-	SLHDSA           = slhDSA
-	SLHDSAPrecompile = slhDSAPrecompile
+package quill
+
+import (
+	"testing"
+
+	"github.com/cloudflare/circl/sign/slhdsa"
+
+	"github.com/ava-labs/libevm/x/evmpqsig"
 )
+
+// TestSLHDSACompatibility only ensures that [evmpqsig.SLHDSA] is compatible
+// with functions in this package. It is a Test* function to allow for
+// inspection of verbose tests due to the required experimental tag.
+func TestSLHDSACompatibility(*testing.T) {
+	var _ = []any{
+		InitCode[evmpqsig.SLHDSA, *slhdsa.PublicKey, []byte],
+		InitCodeHash[evmpqsig.SLHDSA, *slhdsa.PublicKey, []byte],
+		CodeHash[evmpqsig.SLHDSA, *slhdsa.PublicKey, []byte],
+	}
+}
