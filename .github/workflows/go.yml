@@ -135,6 +135,22 @@ jobs:
           go-version-file: "./x/go.mod"
       - run: go test -tags "${{ matrix.tags }}" ./...
 
+  go_fips140_x:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./x
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: "./x/go.mod"
+      - name: ML-DSA unavailable with FIPS 140-3 Go Cryptographic Module v1.0.0
+        run: |
+          (GOFIPS140=v1.0.0 go build ./evmpqsig/... 2>&1 || true) |
+            grep 'undefined: mldsaUnavailableInFIPS140GoCryptographicModuleV1_0_0'
+
   go_generate:
     env:
       EXCLUDE_REGEX: "ava-labs/libevm/(accounts/usbwallet/trezor)$"
