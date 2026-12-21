@@ -33,3 +33,19 @@ func maybeOverrideBloom(header *types.Header, backend Backend) types.Bloom {
 	}
 	return header.Bloom
 }
+
+// releaseSubscribers MUST be called when [EventSystem.eventLoop] returns, after
+// which nothing services installation nor uninstallation. It closes the error
+// channel of every installed subscription and unblocks all current and future
+// calls to [Subscription.Unsubscribe] and [EventSystem.subscribe].
+func (es *EventSystem) releaseSubscribers(index filterIndex) {
+	for typ, subs := range index {
+		for _, f := range subs {
+			if f.typ == MinedAndPendingLogsSubscription && typ == PendingLogsSubscription {
+				continue // also indexed as a [LogsSubscription]
+			}
+			close(f.err)
+		}
+	}
+	close(es.done)
+}
