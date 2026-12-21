@@ -19,12 +19,16 @@ package filters
 import (
 	"math/big"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.uber.org/goleak"
 
+	"github.com/ava-labs/libevm"
 	"github.com/ava-labs/libevm/core"
 	"github.com/ava-labs/libevm/core/rawdb"
 	"github.com/ava-labs/libevm/core/types"
+	"github.com/ava-labs/libevm/event"
 	"github.com/ava-labs/libevm/rpc"
 )
 
@@ -88,4 +92,81 @@ func TestBloomOverride(t *testing.T) {
 		go sys.NewRangeFilter(n, n, nil, nil).Logs(t.Context()) //nolint:errcheck // Known but irrelevant error
 		<-sut.overridden
 	})
+}
+
+// An eventLoopExitBackend signals when [EventSystem.eventLoop] has returned.
+type eventLoopExitBackend struct {
+	closeableTestBackend
+	exited chan struct{}
+}
+
+func (b *eventLoopExitBackend) SubscribeChainEvent(ch chan<- core.ChainEvent) event.Subscription {
+	return &exitSignalSubscription{b.closeableTestBackend.SubscribeChainEvent(ch), b.exited}
+}
+
+// An exitSignalSubscription relies on [EventSystem.eventLoop] unsubscribing
+// from the [Backend] only when returning.
+type exitSignalSubscription struct {
+	event.Subscription
+	exited chan struct{}
+}
+
+func (s *exitSignalSubscription) Unsubscribe() {
+	s.Subscription.Unsubscribe()
+	close(s.exited)
+}
+
+func TestSubscriptionsAfterEventLoopExit(t *testing.T) {
+	defer goleak.VerifyNone(t, goleak.IgnoreCurrent())
+
+	backend := &eventLoopExitBackend{
+		closeableTestBackend: closeableTestBackend{
+			testBackend: testBackend{
+				db: rawdb.NewMemoryDatabase(),
+			},
+		},
+		exited: make(chan struct{}),
+	}
+	api := NewFilterAPI(NewFilterSystem(backend, Config{}), false)
+	defer CloseAPI(api)
+	es := api.events
+
+	minedAndPending, err := es.SubscribeLogs(ethereum.FilterQuery{
+		FromBlock: big.NewInt(rpc.LatestBlockNumber.Int64()),
+		ToBlock:   big.NewInt(rpc.PendingBlockNumber.Int64()),
+	}, make(chan []*types.Log))
+	require.NoErrorf(t, err, "%T.SubscribeLogs()", es)
+	subs := map[string]*Subscription{
+		"heads":                  es.SubscribeNewHeads(make(chan *types.Header)),
+		"pending_txs":            es.SubscribePendingTxs(make(chan []*types.Transaction)),
+		"mined_and_pending_logs": minedAndPending,
+	}
+	// The goroutine backing a polling filter only returns once its
+	// subscription's error channel is closed.
+	api.NewPendingTransactionFilter(nil)
+
+	backend.Close()
+	<-backend.exited
+
+	requireReturns := func(t *testing.T, desc string, fn func()) {
+		t.Helper()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			fn()
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s blocked after %T.eventLoop() returned", desc, es)
+		}
+	}
+
+	requireReturns(t, "SubscribeNewHeads()", func() {
+		subs["heads_after_exit"] = es.SubscribeNewHeads(make(chan *types.Header))
+	})
+	for name, sub := range subs {
+		requireReturns(t, name+" Unsubscribe()", sub.Unsubscribe)
+		requireReturns(t, name+" receive from Err()", func() { <-sub.Err() })
+	}
 }
